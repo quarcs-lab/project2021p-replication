@@ -16,6 +16,11 @@ Third-party data keep their own terms, and users should cite the original source
   nighttime lights derived from monthly averages: 2012 to 2019", *Remote Sensing* 13(5), 922.
   Files: `data/rawData/20261204_java118-vnl21.csv`, `data/rawData/20220317_java118-viirs.csv`,
   `data/rawData/viirs_rasters/`.
+- **District boundaries:** geoBoundaries, Indonesia, second-level units (Runfola, D., et al.
+  (2020), "geoBoundaries: A global database of political administrative boundaries", *PLoS ONE*
+  15(4), e0231866), with data from BPS, the World Food Programme and OCHA ROAP, distributed under
+  CC BY 3.0 IGO. Files: `data/shapefile/java118.*`, `data/java_119.gpkg` and the Stata versions in
+  `code40-spatial_panel/`; the Thiessen polygons, centroids and weights are built from them.
 - **District statistics:** gross regional domestic product, labour force, investment and education
   of the districts of Java, compiled from the publications of BPS (Statistics Indonesia,
   <https://www.bps.go.id>). BPS statistics are public; cite BPS as the source. File:

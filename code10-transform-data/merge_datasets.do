@@ -90,7 +90,8 @@
     sum NTL trend_NTL ln_NTL trend_ln_NTL
     des NTL trend_NTL ln_NTL trend_ln_NTL
 
-    ** Merge with total GDP including mining  ---> CONFIRMATION IS NEEDED!!!!
+    ** Merge with total real GDP including mining: BPS, constant 2010 prices,
+    ** built by build_components.do from rawData/20210923_dataset.csv
     sort districtID year
     merge 1:1 districtID year using "../data/dta_files/java_y.dta"
     drop _merge

@@ -13,7 +13,7 @@ The paper studies regional convergence across the 118 districts of Java, Indones
 - [x] I certify that the author(s) of the manuscript have legitimate access to and permission to use the data used in this manuscript.
 - [x] I certify that the author(s) of the manuscript have documented permission to redistribute/publish the data contained within this replication package.
 
-The data the authors built are licensed under CC BY 4.0 and the code under the MIT License (see `LICENSE-data.md` and `LICENSE`). Third-party data keep their own terms: the VIIRS lights are distributed under CC BY 4.0, and the BPS statistics are public.
+The data the authors built are licensed under CC BY 4.0 and the code under the MIT License (see `LICENSE-data.md` and `LICENSE`). Third-party data keep their own terms: the VIIRS lights are distributed under CC BY 4.0, the geoBoundaries district boundaries under CC BY 3.0 IGO, and the BPS statistics are public.
 
 ### Summary of availability
 
@@ -39,7 +39,7 @@ All data needed to reproduce the results are in this package.
 | District polygon identifiers and centroids | `data/dta_files/java118_POLY_ID.dta` | From the district boundaries below. | |
 | Provincial GRDP per worker | `data/dta_files/java_gdppwprov.dta` | Built by the authors from BPS provincial GRDP and labour force (before the labour-force corrections). | Merged into the panel; not used in the results. |
 | Spatial lag of an earlier lights series | `data/dta_files/java_Wln_NTLpw10000_usingTPqueen.dta` | Built in Python by the authors (2022). | Merged into the panel; not used in the results. |
-| District boundaries | `data/shapefile/java118.*` (118 districts), `data/java_119.gpkg` (119 districts, with Pangandaran), `code40-spatial_panel/java118.dta` and `java118_shp.dta` (Stata versions of `java118.shp`) | Indonesian administrative boundaries, compiled by the authors in 2021; the original source was not recorded. | The lights and the weights merge Ciamis with Pangandaran, as in the BPS data. |
+| District boundaries | `data/shapefile/java118.*` (118 districts), `data/java_119.gpkg` (119 districts, with Pangandaran), `code40-spatial_panel/java118.dta` and `java118_shp.dta` (Stata versions of `java118.shp`) | geoBoundaries (Runfola et al. 2020), Indonesia, second-level units (regencies and cities), <https://www.geoboundaries.org>; geoBoundaries takes them from BPS, the World Food Programme and OCHA ROAP. CC BY 3.0 IGO. Downloaded and cut to Java by the authors in 2021; the release used was not recorded. | The lights and the weights merge Ciamis with Pangandaran, as in the BPS data. |
 | Spatial weights A: queen contiguity of Thiessen polygons | `data/WtpQueen.dta` (`data/WtpQueenWithIds.csv` gives the order) | Built in Python by `code10-transform-data/create_WqueenTP.ipynb` (Deepnote, 2022) from `data/shapefile/java118_thiessen.*`. | Ordered by `districtID`. The notebook is included as a record; its paths refer to the original workspace. |
 | Spatial weights B and C, centroids | `data/W_queen_borders.dta`, `data/W_knn6.dta` (with `_WithIds.csv` copies), `data/java118_centroids.dta` | Built by `code10-transform-data/build_weights.py` from the district boundaries. | B: queen contiguity of the district polygons; C: six nearest centroids. |
 
@@ -145,4 +145,5 @@ Numbers quoted in the text come from these tables or from the logs of the same s
 
 - BPS (Statistics Indonesia). District GRDP and *Keadaan Angkatan Kerja* publications, 2011–2020. <https://www.bps.go.id>
 - BPS Provinsi D.I. Yogyakarta (2020). *Keadaan Angkatan Kerja D.I. Yogyakarta Agustus 2020*.
+- Runfola, D., Anderson, A., Baier, H., Crittenden, M., Dowker, E., Fuhrig, S., Goodman, S., Grimsley, G., Layko, R., Melville, G., Mulder, M., Oberman, R., Panganiban, J., Peck, A., Seitz, L., Shea, S., Slevin, H., Youngerman, R., and Hobbs, L. (2020). geoBoundaries: A global database of political administrative boundaries. *PLoS ONE*, 15(4), e0231866. <https://doi.org/10.1371/journal.pone.0231866>
 - Elvidge, C. D., Zhizhin, M., Ghosh, T., Hsu, F.-C., and Taneja, J. (2021). Annual time series of global VIIRS nighttime lights derived from monthly averages: 2012 to 2019. *Remote Sensing*, 13(5), 922. <https://doi.org/10.3390/rs13050922>
