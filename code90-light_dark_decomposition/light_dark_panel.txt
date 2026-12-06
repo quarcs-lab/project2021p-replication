@@ -1,0 +1,1418 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  <root>/code90-light_dar
+> k_decomposition/light_dark_panel.txt
+  log type:  text
+ opened on:   6 Dec 2026, 16:15:53
+
+. 
+. global CTRL ln_invSh ln_tert ln_ngr
+
+. run sample_settings.do   // sample period: $Y0, $Y1; panel windows $P0, $P1, 
+> $P2 (T = $TP)
+
+. 
+. 
+. 
+. **=====================================================
+. ** 3. Helper programs (as in light_dark_decomposition.do)
+. **=====================================================
+. capture program drop pstars
+
+. program define pstars, rclass
+  1.     args b se
+  2.     local p = 2 * normal(-abs(`b' / `se'))
+  3.     local s ""
+  4.     if `p' < 0.10 local s "\sym{*}"
+  5.     if `p' < 0.05 local s "\sym{**}"
+  6.     if `p' < 0.01 local s "\sym{***}"
+  7.     return local s "`s'"
+  8.     return scalar p = `p'
+  9. end
+
+. 
+. * Convergence speed and half-life with delta-method standard errors
+. * (a negative speed means divergence; the half-life is then not defined). Use
+> s the global T.
+. capture program drop speedhl
+
+. program define speedhl, rclass
+  1.     args b se
+  2.     local T = $T
+  3.     local onebt = 1 + `b' * `T'
+  4.     local lam   = .
+  5.     local selam = .
+  6.     local hl    = .
+  7.     local sehl  = .
+  8.     if `onebt' > 0 {
+  9.         local lam   = -ln(`onebt') / `T'
+ 10.         local selam = `se' / `onebt'
+ 11.         if `lam' > 0 {
+ 12.             local hl   = ln(2) / `lam'
+ 13.             local sehl = ln(2) / (`lam'^2) * `selam'
+ 14.         }
+ 15.     }
+ 16.     return scalar lam   = `lam'
+ 17.     return scalar selam = `selam'
+ 18.     return scalar hl    = `hl'
+ 19.     return scalar sehl  = `sehl'
+ 20. end
+
+. 
+. * Formatted coefficient with stars, and its standard error
+. capture program drop fmtcell
+
+. program define fmtcell, rclass
+  1.     args b se
+  2.     if missing(`b') {
+  3.         return local b "{--}"
+  4.         return local se "{}"
+  5.         exit
+  6.     }
+  7.     pstars `b' `se'
+  8.     local st "`r(s)'"
+  9.     return local b  = string(`b', "%7.3f") + "`st'"
+ 10.     return local se = "(" + string(`se', "%7.3f") + ")"
+ 11. end
+
+. 
+. 
+. 
+. 
+. **=====================================================
+. ** 4. Data and the pooled elasticity (main split)
+. **=====================================================
+. use "../data/java118_NEW.dta", clear
+
+. keep districtID district province provinceID year ln_GDP2pw10000 ln_NTLpw1000
+> 0 GDP2 lf $CTRL
+
+. keep if year >= $Y0
+(118 observations deleted)
+
+. assert _N == 118 * $NY
+
+. rename (ln_GDP2pw10000 ln_NTLpw10000) (lnGDP lnNTL)
+
+. gen double lnGDPtot = ln(GDP2)
+
+. gen double lnLF     = ln(lf)
+
+. drop GDP2 lf
+
+. 
+. reg lnGDP lnNTL i.year, vce(cluster districtID)
+
+Linear regression                               Number of obs     =        944
+                                                F(8, 117)         =      51.50
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.3615
+                                                Root MSE          =     .58708
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .7918966   .0868299     9.12   0.000     .6199345    .9638588
+             |
+        year |
+       2014  |   .0631546   .0080686     7.83   0.000     .0471752     .079134
+       2015  |  -.0085725   .0148889    -0.58   0.566    -.0380592    .0209141
+       2016  |   .0704885    .013577     5.19   0.000        .0436     .097377
+       2017  |  -.0059412   .0217189    -0.27   0.785    -.0489543     .037072
+       2018  |   -.080858   .0319768    -2.53   0.013    -.1441864   -.0175296
+       2019  |  -.0858953   .0366352    -2.34   0.021    -.1584494   -.0133413
+       2020  |  -.1248115   .0354106    -3.52   0.001    -.1949404   -.0546827
+             |
+       _cons |   2.606587   .3756016     6.94   0.000     1.862728    3.350446
+------------------------------------------------------------------------------
+
+. global bP = _b[lnNTL]
+
+. sort districtID year
+
+. tempfile panel
+
+. save `panel'
+file /var/folders/tq/t98kb27n6djgrh085g476yhc0000gn/T//St34144.000001 saved
+    as .dta format
+
+. * Check: the same b as in light_dark_decomposition.do (light = b x log NTL pe
+> r worker)
+. use "../data/java118_light_dark.dta", clear
+
+. gen double bchk = light / lnNTL if abs(lnNTL) > 0.1
+
+. summarize bchk, meanonly
+
+. assert abs(r(mean) - $bP) < 1e-6
+
+. use `panel', clear
+
+. 
+. 
+. 
+. **=====================================================
+. ** 5. Two three-year windows (P0-P1, P1-P2), district + window FE + Solow con
+> trols
+. **=====================================================
+. global T = $TP
+
+. use `panel', clear
+
+. keep if inlist(year, $P0, $P1, $P2)
+(590 observations deleted)
+
+. assert _N == 354
+
+. 
+. * Within-district elasticity on the three levels used by the windows
+. reghdfe lnGDP lnNTL, absorb(districtID year) vce(cluster districtID)
+(MWFE estimator converged in 2 iterations)
+
+HDFE Linear regression                            Number of obs   =        354
+Absorbing 2 HDFE groups                           F(   1,    117) =      17.90
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.9973
+                                                  Adj R-squared   =     0.9959
+                                                  Within R-sq.    =     0.1395
+Number of clusters (districtID) =        118      Root MSE        =     0.0471
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .1121965   .0265189     4.23   0.000     .0596772    .1647158
+       _cons |   5.756001   .1237554    46.51   0.000     5.510909    6.001092
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+  districtID |       118         118           0    *|
+        year |         3           1           2     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. global bW    = _b[lnNTL]
+
+. global bW_se = _se[lnNTL]
+
+. global bW_r2 = e(r2_within)
+
+. global bW_N  = e(N)
+
+. 
+. * Two splits: s = 1 pooled b, s = 2 within b
+. gen double light1 = $bP * lnNTL
+
+. gen double light2 = $bW * lnNTL
+
+. gen double dark1  = lnGDP - light1
+
+. gen double dark2  = lnGDP - light2
+
+. 
+. * Growth over each window, attached to the first year of the window
+. sort districtID year
+
+. foreach x in lnGDP light1 light2 dark1 dark2 lnGDPtot lnLF {
+  2.     by districtID (year): gen double g_`x' = (`x'[_n+1] - `x') / $T
+  3. }
+(118 missing values generated)
+(118 missing values generated)
+(118 missing values generated)
+(118 missing values generated)
+(118 missing values generated)
+(118 missing values generated)
+(118 missing values generated)
+
+. 
+. * Diagnostic: correlation between the growth rates of the two windows. A stro
+> ngly negative
+. * correlation in the labour force (the denominator of GDP per worker) points 
+> to measurement
+. * error in P1, the year shared by both windows.
+. foreach x in lnGDP lnGDPtot lnLF {
+  2.     by districtID (year): gen double g2_`x' = g_`x'[_n+1] if year == $P0
+  3.     corr g_`x' g2_`x' if year == $P0
+  4.     global rho_`x' = r(rho)
+  5.     drop g2_`x'
+  6. }
+(236 missing values generated)
+(obs=118)
+
+             |  g_lnGDP g2_lnGDP
+-------------+------------------
+     g_lnGDP |   1.0000
+    g2_lnGDP |  -0.1115   1.0000
+
+(236 missing values generated)
+(obs=118)
+
+             | g_lnGD~t g2_lnG~t
+-------------+------------------
+  g_lnGDPtot |   1.0000
+ g2_lnGDPtot |   0.4078   1.0000
+
+(236 missing values generated)
+(obs=118)
+
+             |   g_lnLF  g2_lnLF
+-------------+------------------
+      g_lnLF |   1.0000
+     g2_lnLF |  -0.2879   1.0000
+
+
+. keep if year < $P2
+(118 observations deleted)
+
+. gen window = cond(year == $P0, 1, 2)
+
+. assert _N == 236
+
+. gen double y0 = lnGDP
+
+. * the controls are already measured at the start of each window (P0 or P1)
+. 
+. forvalues s = 1/2 {
+  2.     foreach v in GDP light dark {
+  3.         local dep "g_`v'`s'"
+  4.         if "`v'" == "GDP" local dep "g_lnGDP"
+  5.         reghdfe `dep' y0 $CTRL, absorb(districtID window) vce(cluster dist
+> rictID)
+  6.         global B`s'_b_`v'  = _b[y0]
+  7.         global B`s'_se_`v' = _se[y0]
+  8.         global B`s'_N      = e(N)
+  9.     }
+ 10.     assert abs(${B`s'_b_GDP} - ${B`s'_b_light} - ${B`s'_b_dark}) < 1e-8
+ 11.     assert ${B`s'_N} == 236
+ 12. }
+(MWFE estimator converged in 2 iterations)
+
+HDFE Linear regression                            Number of obs   =        236
+Absorbing 2 HDFE groups                           F(   4,    117) =      43.08
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.8635
+                                                  Adj R-squared   =     0.7161
+                                                  Within R-sq.    =     0.5971
+Number of clusters (districtID) =        118      Root MSE        =     0.0145
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+          y0 |  -.3531217   .0294337   -12.00   0.000    -.4114136   -.2948297
+    ln_invSh |  -.0014252   .0054663    -0.26   0.795     -.012251    .0094006
+     ln_tert |  -.0035179   .0052592    -0.67   0.505    -.0139334    .0068977
+      ln_ngr |    .065654   .0464996     1.41   0.161    -.0264361    .1577441
+       _cons |   2.220533   .1869068    11.88   0.000     1.850374    2.590692
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+  districtID |       118         118           0    *|
+      window |         2           1           1     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+(MWFE estimator converged in 2 iterations)
+
+HDFE Linear regression                            Number of obs   =        236
+Absorbing 2 HDFE groups                           F(   4,    117) =       5.00
+Statistics robust to heteroskedasticity           Prob > F        =     0.0009
+                                                  R-squared       =     0.7941
+                                                  Adj R-squared   =     0.5719
+                                                  Within R-sq.    =     0.2329
+Number of clusters (districtID) =        118      Root MSE        =     0.0327
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+    g_light1 | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+          y0 |  -.3545821   .0985228    -3.60   0.000    -.5497014   -.1594628
+    ln_invSh |   .0134532   .0096852     1.39   0.167    -.0057278    .0326343
+     ln_tert |  -.0037872   .0130865    -0.29   0.773    -.0297043    .0221298
+      ln_ngr |   .0682912   .1672552     0.41   0.684     -.262949    .3995315
+       _cons |   2.280771    .621041     3.67   0.000     1.050832    3.510711
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+  districtID |       118         118           0    *|
+      window |         2           1           1     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+(MWFE estimator converged in 2 iterations)
+
+HDFE Linear regression                            Number of obs   =        236
+Absorbing 2 HDFE groups                           F(   4,    117) =       2.67
+Statistics robust to heteroskedasticity           Prob > F        =     0.0355
+                                                  R-squared       =     0.7657
+                                                  Adj R-squared   =     0.5128
+                                                  Within R-sq.    =     0.0055
+Number of clusters (districtID) =        118      Root MSE        =     0.0319
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_dark1 | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+          y0 |   .0014604   .0979249     0.01   0.988    -.1924747    .1953956
+    ln_invSh |  -.0148784   .0066333    -2.24   0.027    -.0280153   -.0017415
+     ln_tert |   .0002694   .0128883     0.02   0.983    -.0252553    .0257941
+      ln_ngr |  -.0026372   .1539455    -0.02   0.986    -.3075182    .3022438
+       _cons |  -.0602387   .6199414    -0.10   0.923       -1.288    1.167523
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+  districtID |       118         118           0    *|
+      window |         2           1           1     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+(MWFE estimator converged in 2 iterations)
+
+HDFE Linear regression                            Number of obs   =        236
+Absorbing 2 HDFE groups                           F(   4,    117) =      43.08
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.8635
+                                                  Adj R-squared   =     0.7161
+                                                  Within R-sq.    =     0.5971
+Number of clusters (districtID) =        118      Root MSE        =     0.0145
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+          y0 |  -.3531217   .0294337   -12.00   0.000    -.4114136   -.2948297
+    ln_invSh |  -.0014252   .0054663    -0.26   0.795     -.012251    .0094006
+     ln_tert |  -.0035179   .0052592    -0.67   0.505    -.0139334    .0068977
+      ln_ngr |    .065654   .0464996     1.41   0.161    -.0264361    .1577441
+       _cons |   2.220533   .1869068    11.88   0.000     1.850374    2.590692
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+  districtID |       118         118           0    *|
+      window |         2           1           1     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+(MWFE estimator converged in 2 iterations)
+
+HDFE Linear regression                            Number of obs   =        236
+Absorbing 2 HDFE groups                           F(   4,    117) =       5.00
+Statistics robust to heteroskedasticity           Prob > F        =     0.0009
+                                                  R-squared       =     0.7941
+                                                  Adj R-squared   =     0.5719
+                                                  Within R-sq.    =     0.2329
+Number of clusters (districtID) =        118      Root MSE        =     0.0046
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+    g_light2 | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+          y0 |  -.0502374   .0139588    -3.60   0.000    -.0778821   -.0225928
+    ln_invSh |   .0019061   .0013722     1.39   0.167    -.0008115    .0046236
+     ln_tert |  -.0005366   .0018541    -0.29   0.773    -.0042085    .0031354
+      ln_ngr |   .0096755   .0236968     0.41   0.684    -.0372548    .0566059
+       _cons |   .3231413   .0879895     3.67   0.000     .1488826    .4973999
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+  districtID |       118         118           0    *|
+      window |         2           1           1     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+(MWFE estimator converged in 2 iterations)
+
+HDFE Linear regression                            Number of obs   =        236
+Absorbing 2 HDFE groups                           F(   4,    117) =      32.59
+Statistics robust to heteroskedasticity           Prob > F        =     0.0000
+                                                  R-squared       =     0.8507
+                                                  Adj R-squared   =     0.6896
+                                                  Within R-sq.    =     0.5394
+Number of clusters (districtID) =        118      Root MSE        =     0.0140
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_dark2 | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+          y0 |  -.3028842   .0303613    -9.98   0.000    -.3630131   -.2427553
+    ln_invSh |  -.0033312   .0045248    -0.74   0.463    -.0122925      .00563
+     ln_tert |  -.0029813   .0051428    -0.58   0.563    -.0131664    .0072039
+      ln_ngr |   .0559785   .0425642     1.32   0.191    -.0283177    .1402746
+       _cons |   1.897391   .1937356     9.79   0.000     1.513708    2.281075
+------------------------------------------------------------------------------
+
+Absorbed degrees of freedom:
+-----------------------------------------------------+
+ Absorbed FE | Categories  - Redundant  = Num. Coefs |
+-------------+---------------------------------------|
+  districtID |       118         118           0    *|
+      window |         2           1           1     |
+-----------------------------------------------------+
+* = FE nested within cluster; treated as redundant for DoF computation
+
+. 
+. * Spatial Durbin panel model: district and window fixed effects (direct demea
+> ning), spatial lags of
+. * growth, of the initial level and of the controls; beta = total effect (simu
+> lated SEs, clustered)
+. preserve
+
+. use "../data/WtpQueen.dta", clear
+
+. capture spmat drop Wsp
+
+. spmat dta Wsp _0-_117, norm(row) replace
+
+. restore
+
+. * xsmle matches the k-th row of W to the k-th smallest panel id: W is ordered
+>  by districtID
+. sort districtID window
+
+. xtset districtID window
+
+Panel variable: districtID (strongly balanced)
+ Time variable: window, 1 to 2
+         Delta: 1 unit
+
+. set seed 20261204
+
+. forvalues s = 1/2 {
+  2.     local r = `s' + 4
+  3.     foreach v in GDP light dark {
+  4.         local dep "g_`v'`s'"
+  5.         if "`v'" == "GDP" local dep "g_lnGDP"
+  6.         xsmle `dep' y0 $CTRL, fe type(both) wmat(Wsp) model(sdm) effects n
+> sim(999) vce(cluster districtID) nolog
+  7.         assert "`e(transf_type)'" == "demean"
+  8.         global B`r'_b_`v'    = _b[LR_Total:y0]
+  9.         global B`r'_se_`v'   = _se[LR_Total:y0]
+ 10.         global B`r'_rho_`v'  = _b[Spatial:rho]
+ 11.         global B`r'_srho_`v' = _se[Spatial:rho]
+ 12.         global B`r'_N        = e(N)
+ 13.     }
+ 14. }
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial and time fixed-effects              Number of obs =       236
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         2
+
+R-sq:    within  = 0.8028
+         between = 0.0110
+         overall = 0.0165
+
+Mean of fixed-effects =  1.6678
+
+Log-pseudolikelihood =   753.8706
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_lnGDP | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |  -.3555472   .0299083   -11.89   0.000    -.4141663   -.2969281
+    ln_invSh |  -.0012496   .0056004    -0.22   0.823    -.0122261    .0097269
+     ln_tert |  -.0036165   .0052033    -0.70   0.487    -.0138148    .0065817
+      ln_ngr |   .0628592   .0441246     1.42   0.154    -.0236235    .1493419
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |   .0898953   .0702108     1.28   0.200    -.0477153    .2275059
+    ln_invSh |  -.0030187   .0173185    -0.17   0.862    -.0369624     .030925
+     ln_tert |   .0007215   .0144216     0.05   0.960    -.0275443    .0289872
+      ln_ngr |  -.0127082   .0837823    -0.15   0.879    -.1769186    .1515021
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .2085386   .0876681     2.38   0.017     .0367123     .380365
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0000976   .0000195     5.00   0.000     .0000593    .0001358
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |  -.3539767   .0305863   -11.57   0.000    -.4139248   -.2940286
+    ln_invSh |  -.0014895   .0055362    -0.27   0.788    -.0123404    .0093613
+     ln_tert |  -.0031198   .0052169    -0.60   0.550    -.0133448    .0071051
+      ln_ngr |   .0622737   .0427199     1.46   0.145    -.0214558    .1460031
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |    .014704    .076314     0.19   0.847    -.1348687    .1642766
+    ln_invSh |  -.0027597   .0210152    -0.13   0.896    -.0439488    .0384294
+     ln_tert |   -.000095   .0189539    -0.01   0.996     -.037244     .037054
+      ln_ngr |  -.0025775   .0963491    -0.03   0.979    -.1914182    .1862632
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |  -.3392727   .0807814    -4.20   0.000    -.4976013   -.1809441
+    ln_invSh |  -.0042492   .0229777    -0.18   0.853    -.0492847    .0407862
+     ln_tert |  -.0032148   .0212772    -0.15   0.880    -.0449173    .0384876
+      ln_ngr |   .0596962   .1111967     0.54   0.591    -.1582454    .2776378
+------------------------------------------------------------------------------
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial and time fixed-effects              Number of obs =       236
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         2
+
+R-sq:    within  = 0.0047
+         between = 0.0122
+         overall = 0.0075
+
+Mean of fixed-effects = -0.9534
+
+Log-pseudolikelihood =   581.6571
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+    g_light1 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |  -.3947436   .0945732    -4.17   0.000    -.5801036   -.2093835
+    ln_invSh |    .011092   .0092223     1.20   0.229    -.0069834    .0291675
+     ln_tert |  -.0043488   .0112608    -0.39   0.699    -.0264195    .0177219
+      ln_ngr |   .0487803   .1499877     0.33   0.745    -.2451902    .3427508
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |   .5931653   .1559588     3.80   0.000     .2874918    .8988389
+    ln_invSh |   .0609977   .0347736     1.75   0.079    -.0071574    .1291528
+     ln_tert |   .0567846   .0299133     1.90   0.058    -.0018443    .1154135
+      ln_ngr |  -.0285702   .1940519    -0.15   0.883    -.4089049    .3517646
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .3604139   .0992022     3.63   0.000     .1659812    .5548467
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0004122   .0000885     4.66   0.000     .0002387    .0005856
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |  -.3530574   .1025615    -3.44   0.001    -.5540743   -.1520405
+    ln_invSh |   .0162396   .0091055     1.78   0.075    -.0016068    .0340861
+     ln_tert |   .0018233   .0123727     0.15   0.883    -.0224268    .0260735
+      ln_ngr |   .0459207   .1508042     0.30   0.761      -.24965    .3414914
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |   .6896502   .2673904     2.58   0.010     .1655747    1.213726
+    ln_invSh |   .1017301   .0535491     1.90   0.057    -.0032242    .2066845
+     ln_tert |   .0872815    .053953     1.62   0.106    -.0184645    .1930275
+      ln_ngr |   -.032005     .29498    -0.11   0.914    -.6101553    .5461452
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |   .3365928    .322645     1.04   0.297    -.2957797    .9689654
+    ln_invSh |   .1179698    .056777     2.08   0.038      .006689    .2292506
+     ln_tert |   .0891049   .0606173     1.47   0.142    -.0297028    .2079125
+      ln_ngr |   .0139157   .3889491     0.04   0.971    -.7484106     .776242
+------------------------------------------------------------------------------
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial and time fixed-effects              Number of obs =       236
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         2
+
+R-sq:    within  = 0.1588
+         between = 0.1204
+         overall = 0.0656
+
+Mean of fixed-effects =  2.3049
+
+Log-pseudolikelihood =   582.3604
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_dark1 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |   .0325712   .0977832     0.33   0.739    -.1590803    .2242226
+    ln_invSh |  -.0136951   .0070167    -1.95   0.051    -.0274477    .0000574
+     ln_tert |  -.0001588   .0113812    -0.01   0.989    -.0224656     .022148
+      ln_ngr |   .0149223   .1405221     0.11   0.915    -.2604961    .2903406
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |  -.4493762   .1704813    -2.64   0.008    -.7835133    -.115239
+    ln_invSh |   -.064965   .0350527    -1.85   0.064    -.1336672    .0037371
+     ln_tert |  -.0592517   .0310655    -1.91   0.056    -.1201389    .0016355
+      ln_ngr |   .0090371   .2193975     0.04   0.967     -.420974    .4390482
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .2453839   .1249067     1.96   0.049     .0005712    .4901966
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0004159   .0000753     5.53   0.000     .0002684    .0005634
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |   .0128489   .1021198     0.13   0.900    -.1873023    .2130001
+    ln_invSh |  -.0175795   .0068089    -2.58   0.010    -.0309247   -.0042344
+     ln_tert |   -.002201   .0121854    -0.18   0.857    -.0260839    .0216818
+      ln_ngr |   .0149188   .1385671     0.11   0.914    -.2566678    .2865054
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |  -.5756202   .2346054    -2.45   0.014    -1.035438   -.1158021
+    ln_invSh |  -.0870245   .0471404    -1.85   0.065     -.179418    .0053689
+     ln_tert |  -.0782607    .043893    -1.78   0.075    -.1642894     .007768
+      ln_ngr |   .0261759   .2808479     0.09   0.926    -.5242759    .5766277
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |  -.5627713   .2761117    -2.04   0.042     -1.10394   -.0216024
+    ln_invSh |   -.104604   .0495897    -2.11   0.035    -.2017981     -.00741
+     ln_tert |  -.0804618   .0494686    -1.63   0.104    -.1774185     .016495
+      ln_ngr |   .0410947   .3553551     0.12   0.908    -.6553886    .7375779
+------------------------------------------------------------------------------
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial and time fixed-effects              Number of obs =       236
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         2
+
+R-sq:    within  = 0.8028
+         between = 0.0110
+         overall = 0.0165
+
+Mean of fixed-effects =  1.6678
+
+Log-pseudolikelihood =   753.8706
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_lnGDP | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |  -.3555472   .0299083   -11.89   0.000    -.4141663   -.2969281
+    ln_invSh |  -.0012496   .0056004    -0.22   0.823    -.0122261    .0097269
+     ln_tert |  -.0036165   .0052033    -0.70   0.487    -.0138148    .0065817
+      ln_ngr |   .0628592   .0441246     1.42   0.154    -.0236235    .1493419
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |   .0898953   .0702108     1.28   0.200    -.0477153    .2275059
+    ln_invSh |  -.0030187   .0173185    -0.17   0.862    -.0369624     .030925
+     ln_tert |   .0007215   .0144216     0.05   0.960    -.0275443    .0289872
+      ln_ngr |  -.0127082   .0837823    -0.15   0.879    -.1769186    .1515021
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .2085386   .0876681     2.38   0.017     .0367123     .380365
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0000976   .0000195     5.00   0.000     .0000593    .0001358
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |  -.3539767   .0305863   -11.57   0.000    -.4139248   -.2940286
+    ln_invSh |  -.0014895   .0055362    -0.27   0.788    -.0123404    .0093613
+     ln_tert |  -.0031198   .0052169    -0.60   0.550    -.0133448    .0071051
+      ln_ngr |   .0622737   .0427199     1.46   0.145    -.0214558    .1460031
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |    .014704    .076314     0.19   0.847    -.1348687    .1642766
+    ln_invSh |  -.0027597   .0210152    -0.13   0.896    -.0439488    .0384294
+     ln_tert |   -.000095   .0189539    -0.01   0.996     -.037244     .037054
+      ln_ngr |  -.0025775   .0963491    -0.03   0.979    -.1914182    .1862632
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |  -.3392727   .0807814    -4.20   0.000    -.4976013   -.1809441
+    ln_invSh |  -.0042492   .0229777    -0.18   0.853    -.0492847    .0407862
+     ln_tert |  -.0032148   .0212772    -0.15   0.880    -.0449173    .0384876
+      ln_ngr |   .0596962   .1111967     0.54   0.591    -.1582454    .2776378
+------------------------------------------------------------------------------
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial and time fixed-effects              Number of obs =       236
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         2
+
+R-sq:    within  = 0.0047
+         between = 0.0122
+         overall = 0.0075
+
+Mean of fixed-effects = -0.1351
+
+Log-pseudolikelihood =  1042.8435
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+    g_light2 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |  -.0559275   .0133992    -4.17   0.000    -.0821895   -.0296656
+    ln_invSh |   .0015715   .0013066     1.20   0.229    -.0009894    .0041325
+     ln_tert |  -.0006161   .0015954    -0.39   0.699    -.0037431    .0025109
+      ln_ngr |   .0069112   .0212504     0.33   0.745    -.0347387    .0485612
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |   .0840401   .0220963     3.80   0.000      .040732    .1273481
+    ln_invSh |   .0086422   .0049268     1.75   0.079    -.0010141    .0182985
+     ln_tert |   .0080453   .0042381     1.90   0.058    -.0002613    .0163519
+      ln_ngr |  -.0040478   .0274934    -0.15   0.883    -.0579339    .0498382
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .3604139   .0992022     3.63   0.000     .1659812    .5548467
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   8.27e-06   1.78e-06     4.66   0.000     4.79e-06    .0000118
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |  -.0500214    .014531    -3.44   0.001    -.0785016   -.0215412
+    ln_invSh |   .0023008   .0012901     1.78   0.075    -.0002277    .0048293
+     ln_tert |   .0002583    .001753     0.15   0.883    -.0031774    .0036941
+      ln_ngr |   .0065061    .021366     0.30   0.761    -.0353706    .0483827
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |   .0977101   .0378841     2.58   0.010     .0234587    .1719615
+    ln_invSh |   .0144132   .0075869     1.90   0.057    -.0004568    .0292832
+     ln_tert |   .0123661   .0076441     1.62   0.106    -.0026161    .0273483
+      ln_ngr |  -.0045345    .041793    -0.11   0.914    -.0864472    .0773782
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |   .0476887   .0457126     1.04   0.297    -.0419063    .1372837
+    ln_invSh |    .016714   .0080442     2.08   0.038     .0009477    .0324804
+     ln_tert |   .0126244   .0085883     1.47   0.142    -.0042083    .0294572
+      ln_ngr |   .0019716   .0551066     0.04   0.971    -.1060353    .1099785
+------------------------------------------------------------------------------
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial and time fixed-effects              Number of obs =       236
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         2
+
+R-sq:    within  = 0.7686
+         between = 0.0167
+         overall = 0.0002
+
+Mean of fixed-effects =  1.9233
+
+Log-pseudolikelihood =   762.2243
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_dark2 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |  -.3015203   .0314756    -9.58   0.000    -.3632114   -.2398293
+    ln_invSh |  -.0032837   .0047778    -0.69   0.492    -.0126481    .0060806
+     ln_tert |  -.0031625   .0050853    -0.62   0.534    -.0131295    .0068045
+      ln_ngr |   .0555094    .040604     1.37   0.172    -.0240729    .1350918
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |  -.0121807   .0733975    -0.17   0.868    -.1560372    .1316759
+    ln_invSh |  -.0128352    .016738    -0.77   0.443     -.045641    .0199707
+     ln_tert |  -.0078301    .014054    -0.56   0.577    -.0353754    .0197152
+      ln_ngr |  -.0023508    .092527    -0.03   0.980    -.1837004    .1789988
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .1223294   .0888739     1.38   0.169    -.0518601     .296519
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0000914    .000017     5.36   0.000      .000058    .0001248
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |  -.3017647   .0319641    -9.44   0.000    -.3644131   -.2391162
+    ln_invSh |  -.0037383    .004685    -0.80   0.425    -.0129206    .0054441
+     ln_tert |  -.0028504   .0050255    -0.57   0.571    -.0127002    .0069995
+      ln_ngr |   .0547395   .0388204     1.41   0.159     -.021347    .1308261
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |   -.059573   .0746954    -0.80   0.425    -.2059733    .0868273
+    ln_invSh |  -.0140545   .0183546    -0.77   0.444    -.0500288    .0219198
+     ln_tert |  -.0090487   .0166515    -0.54   0.587     -.041685    .0235876
+      ln_ngr |   .0006488   .0955692     0.01   0.995    -.1866635     .187961
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |  -.3613377   .0773992    -4.67   0.000    -.5130373    -.209638
+    ln_invSh |  -.0177928   .0198519    -0.90   0.370    -.0567018    .0211162
+     ln_tert |  -.0118991   .0186615    -0.64   0.524    -.0484749    .0246767
+      ln_ngr |   .0553883   .1065691     0.52   0.603    -.1534833    .2642599
+------------------------------------------------------------------------------
+
+. * Lee-Yu transformation, pooled b (reported in the note)
+. foreach v in GDP light dark {
+  2.     local dep "g_`v'1"
+  3.     if "`v'" == "GDP" local dep "g_lnGDP"
+  4.     xsmle `dep' y0 $CTRL, fe type(both, leeyu) wmat(Wsp) model(sdm) effect
+> s nsim(999) vce(cluster districtID) nolog
+  5.     assert "`e(transf_type)'" == "leeyu"
+  6.     global LY_b_`v'  = _b[LR_Total:y0]
+  7.     global LY_se_`v' = _se[LR_Total:y0]
+  8. }
+Warning: Suboption -both- will be replaced with -ind-
+Lee and Yu (2010) spatial fixed-effects transformation will be applied
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial fixed-effects                       Number of obs =       118
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         1
+
+R-sq:    within  = 0.8123
+         between = 0.0105
+         overall = 0.0144
+
+Mean of fixed-effects =  1.3879
+
+Log-pseudolikelihood =   335.8315
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_lnGDP | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |    -.35167     .02983   -11.79   0.000    -.4101356   -.2932043
+    ln_invSh |  -.0010032   .0053472    -0.19   0.851    -.0114836    .0094772
+     ln_tert |  -.0029303   .0053448    -0.55   0.584    -.0134059    .0075453
+      ln_ngr |   .0616271   .0439017     1.40   0.160    -.0244186    .1476728
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |   .1332445   .0422249     3.16   0.002     .0504852    .2160038
+    ln_invSh |  -.0015683   .0175715    -0.09   0.929    -.0360079    .0328713
+     ln_tert |   .0047018   .0129515     0.36   0.717    -.0206826    .0300862
+      ln_ngr |  -.0038895   .0852165    -0.05   0.964    -.1709109    .1631318
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |    .217252   .0865044     2.51   0.012     .0477065    .3867974
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0001956   .0000385     5.09   0.000     .0001203     .000271
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |  -.3482679   .0299209   -11.64   0.000    -.4069119    -.289624
+    ln_invSh |  -.0011718   .0053224    -0.22   0.826    -.0116034    .0092599
+     ln_tert |  -.0022047   .0053102    -0.42   0.678    -.0126126    .0082032
+      ln_ngr |   .0612954   .0425378     1.44   0.150    -.0220771    .1446678
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |   .0669124   .0397548     1.68   0.092    -.0110055    .1448302
+    ln_invSh |  -.0007988   .0217698    -0.04   0.971    -.0434668    .0418692
+     ln_tert |   .0051638   .0166421     0.31   0.756    -.0274541    .0377817
+      ln_ngr |   .0079145   .0974236     0.08   0.935    -.1830322    .1988612
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |  -.2813556   .0330607    -8.51   0.000    -.3461533   -.2165579
+    ln_invSh |  -.0019706   .0237579    -0.08   0.934    -.0485352     .044594
+     ln_tert |   .0029591   .0189668     0.16   0.876    -.0342151    .0401333
+      ln_ngr |   .0692099   .1126104     0.61   0.539    -.1515024    .2899221
+------------------------------------------------------------------------------
+Warning: Suboption -both- will be replaced with -ind-
+Lee and Yu (2010) spatial fixed-effects transformation will be applied
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial fixed-effects                       Number of obs =       118
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         1
+
+R-sq:    within  = 0.3548
+         between = 0.2234
+         overall = 0.1731
+
+Mean of fixed-effects =  0.9167
+
+Log-pseudolikelihood =   247.5282
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+    g_light1 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |  -.4208311   .0888854    -4.73   0.000    -.5950433   -.2466189
+    ln_invSh |   .0096436   .0111515     0.86   0.387    -.0122129    .0315002
+     ln_tert |  -.0090785   .0118827    -0.76   0.445    -.0323683    .0142112
+      ln_ngr |    .057757   .1540977     0.37   0.708    -.2442689    .3597829
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |    .303221   .0854049     3.55   0.000     .1358304    .4706116
+    ln_invSh |   .0516083   .0347145     1.49   0.137    -.0164308    .1196474
+     ln_tert |   .0291094   .0258761     1.12   0.261    -.0216068    .0798256
+      ln_ngr |  -.0950506   .1988183    -0.48   0.633    -.4847274    .2946261
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .3405036   .1018638     3.34   0.001     .1408542     .540153
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0008613   .0001948     4.42   0.000     .0004796     .001243
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |  -.4061524   .0883055    -4.60   0.000     -.579228   -.2330768
+    ln_invSh |   .0134271   .0112517     1.19   0.233    -.0086259    .0354802
+     ln_tert |  -.0056319    .012282    -0.46   0.647    -.0297041    .0184403
+      ln_ngr |   .0476101   .1530508     0.31   0.756     -.252364    .3475842
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |   .2225037    .083889     2.65   0.008     .0580843    .3869231
+    ln_invSh |   .0823049   .0509278     1.62   0.106    -.0175117    .1821215
+     ln_tert |   .0401697   .0407787     0.99   0.325    -.0397551    .1200946
+      ln_ngr |  -.1379617   .2953289    -0.47   0.640    -.7167956    .4408722
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |  -.1836487   .0737998    -2.49   0.013    -.3282937   -.0390037
+    ln_invSh |    .095732   .0556202     1.72   0.085    -.0132817    .2047457
+     ln_tert |   .0345378   .0464425     0.74   0.457    -.0564878    .1255635
+      ln_ngr |  -.0903516   .3863294    -0.23   0.815    -.8475434    .6668402
+------------------------------------------------------------------------------
+Warning: Suboption -both- will be replaced with -ind-
+Lee and Yu (2010) spatial fixed-effects transformation will be applied
+Warning: All regressors will be spatially lagged 
+
+Computing marginal effects standard errors using MC simulation...
+
+SDM with spatial fixed-effects                       Number of obs =       118
+
+Group variable: districtID                        Number of groups =       118
+Time variable: window                                 Panel length =         1
+
+R-sq:    within  = 0.1817
+         between = 0.0090
+         overall = 0.0020
+
+Mean of fixed-effects =  0.2626
+
+Log-pseudolikelihood =   247.3127
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+     g_dark1 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Main         |
+          y0 |   .0624731   .0924878     0.68   0.499    -.1187997    .2437459
+    ln_invSh |  -.0119262    .007706    -1.55   0.122    -.0270296    .0031772
+     ln_tert |   .0052319   .0122644     0.43   0.670    -.0188059    .0292698
+      ln_ngr |   .0047623   .1440529     0.03   0.974    -.2775762    .2871007
+-------------+----------------------------------------------------------------
+Wx           |
+          y0 |  -.1333075    .090079    -1.48   0.139    -.3098591     .043244
+    ln_invSh |  -.0544128   .0355654    -1.53   0.126    -.1241198    .0152942
+     ln_tert |  -.0279475   .0276151    -1.01   0.312    -.0820722    .0261772
+      ln_ngr |   .0845119   .2259356     0.37   0.708    -.3583137    .5273375
+-------------+----------------------------------------------------------------
+Spatial      |
+         rho |   .2362344   .1303847     1.81   0.070    -.0193148    .4917837
+-------------+----------------------------------------------------------------
+Variance     |
+    sigma2_e |   .0008756   .0001767     4.96   0.000     .0005293    .0012219
+-------------+----------------------------------------------------------------
+LR_Direct    |
+          y0 |   .0599738    .092142     0.65   0.515    -.1206211    .2405688
+    ln_invSh |  -.0151125   .0077777    -1.94   0.052    -.0303565    .0001315
+     ln_tert |   .0050596   .0125877     0.40   0.688    -.0196118     .029731
+      ln_ngr |   .0070478   .1409215     0.05   0.960    -.2691533    .2832489
+-------------+----------------------------------------------------------------
+LR_Indirect  |
+          y0 |  -.1542569   .0913765    -1.69   0.091    -.3333516    .0248377
+    ln_invSh |  -.0723538   .0468949    -1.54   0.123    -.1642662    .0195585
+     ln_tert |  -.0357965   .0375039    -0.95   0.340    -.1093029    .0377098
+      ln_ngr |   .1156976    .287074     0.40   0.687    -.4469571    .6783522
+-------------+----------------------------------------------------------------
+LR_Total     |
+          y0 |  -.0942831   .0697012    -1.35   0.176    -.2308951    .0423288
+    ln_invSh |  -.0874663   .0503643    -1.74   0.082    -.1861786    .0112459
+     ln_tert |   -.030737   .0430317    -0.71   0.475    -.1150776    .0536037
+      ln_ngr |   .1227454   .3607589     0.34   0.734     -.584329    .8298198
+------------------------------------------------------------------------------
+
+. xtset, clear
+
+. 
+. * Anderson-Hsiao: first differences across the two windows, d y0 instrumented
+>  with ln y_P0
+. keep districtID window y0 g_lnGDP g_light1 g_light2 g_dark1 g_dark2 $CTRL
+
+. reshape wide y0 g_lnGDP g_light1 g_light2 g_dark1 g_dark2 $CTRL, i(districtID
+> ) j(window)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                  11   ->   19          
+j variable (2 values)            window   ->   (dropped)
+xij variables:
+                                     y0   ->   y01 y02
+                                g_lnGDP   ->   g_lnGDP1 g_lnGDP2
+                               g_light1   ->   g_light11 g_light12
+                               g_light2   ->   g_light21 g_light22
+                                g_dark1   ->   g_dark11 g_dark12
+                                g_dark2   ->   g_dark21 g_dark22
+                               ln_invSh   ->   ln_invSh1 ln_invSh2
+                                ln_tert   ->   ln_tert1 ln_tert2
+                                 ln_ngr   ->   ln_ngr1 ln_ngr2
+-----------------------------------------------------------------------------
+
+. assert _N == 118
+
+. gen double dy0  = y02 - y01
+
+. gen double y012 = y01
+
+. local dX ""
+
+. foreach c of global CTRL {
+  2.     gen double d_`c' = `c'2 - `c'1
+  3.     local dX "`dX' d_`c'"
+  4. }
+
+. foreach x in lnGDP light1 light2 dark1 dark2 {
+  2.     gen double dg_`x' = g_`x'2 - g_`x'1
+  3. }
+
+. * first stage
+. reg dy0 y012 `dX', vce(robust)
+
+Linear regression                               Number of obs     =        118
+                                                F(4, 113)         =       2.91
+                                                Prob > F          =     0.0248
+                                                R-squared         =     0.1301
+                                                Root MSE          =     .06272
+
+------------------------------------------------------------------------------
+             |               Robust
+         dy0 | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+        y012 |   .0008958   .0097267     0.09   0.927    -.0183745    .0201661
+  d_ln_invSh |  -.0237685   .0354204    -0.67   0.504    -.0939427    .0464058
+   d_ln_tert |  -.0028783   .0223464    -0.13   0.898    -.0471506     .041394
+    d_ln_ngr |  -.4704561   .1743945    -2.70   0.008     -.815963   -.1249493
+       _cons |   .1303132   .0617853     2.11   0.037     .0079055     .252721
+------------------------------------------------------------------------------
+
+. test y012
+
+ ( 1)  y012 = 0
+
+       F(  1,   113) =    0.01
+            Prob > F =    0.9268
+
+. global AH_F  = r(F)
+
+. global AH_fs = _b[y012]
+
+. forvalues s = 1/2 {
+  2.     local r = `s' + 2
+  3.     foreach v in GDP light dark {
+  4.         local dep "dg_`v'`s'"
+  5.         if "`v'" == "GDP" local dep "dg_lnGDP"
+  6.         ivregress 2sls `dep' (dy0 = y012) `dX', vce(robust)
+  7.         global B`r'_b_`v'  = _b[dy0]
+  8.         global B`r'_se_`v' = _se[dy0]
+  9.         global B`r'_N      = e(N)
+ 10.     }
+ 11.     assert abs(${B`r'_b_GDP} - ${B`r'_b_light} - ${B`r'_b_dark}) < 1e-8
+ 12.     assert ${B`r'_N} == 118
+ 13. }
+
+Instrumental-variables 2SLS regression            Number of obs   =        118
+                                                  Wald chi2(4)    =       0.07
+                                                  Prob > chi2     =     0.9994
+                                                  R-squared       =          .
+                                                  Root MSE        =     .46236
+
+------------------------------------------------------------------------------
+             |               Robust
+    dg_lnGDP | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         dy0 |    -7.8789   81.40025    -0.10   0.923    -167.4205    151.6627
+  d_ln_invSh |  -.1807044   1.933965    -0.09   0.926    -3.971206    3.609797
+   d_ln_tert |  -.0276008   .3132787    -0.09   0.930    -.6416158    .5864142
+    d_ln_ngr |  -3.478077   38.83463    -0.09   0.929    -79.59256    72.63641
+       _cons |   1.034864   11.06607     0.09   0.925    -20.65424    22.72397
+------------------------------------------------------------------------------
+Endogenous: dy0
+Exogenous:  d_ln_invSh d_ln_tert d_ln_ngr y012
+
+Instrumental-variables 2SLS regression            Number of obs   =        118
+                                                  Wald chi2(4)    =       0.05
+                                                  Prob > chi2     =     0.9997
+                                                  R-squared       =          .
+                                                  Root MSE        =     .64439
+
+------------------------------------------------------------------------------
+             |               Robust
+   dg_light1 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         dy0 |  -10.82733   113.9705    -0.10   0.924    -234.2054    212.5508
+  d_ln_invSh |  -.2360288   2.711652    -0.09   0.931    -5.550769    5.078711
+   d_ln_tert |  -.0373006   .4362701    -0.09   0.932    -.8923742     .817773
+    d_ln_ngr |  -4.863106   54.32947    -0.09   0.929    -111.3469    101.6207
+       _cons |   1.452359    15.4939     0.09   0.925    -28.91513    31.81985
+------------------------------------------------------------------------------
+Endogenous: dy0
+Exogenous:  d_ln_invSh d_ln_tert d_ln_ngr y012
+
+Instrumental-variables 2SLS regression            Number of obs   =        118
+                                                  Wald chi2(4)    =       0.03
+                                                  Prob > chi2     =     0.9999
+                                                  R-squared       =          .
+                                                  Root MSE        =     .18621
+
+------------------------------------------------------------------------------
+             |               Robust
+    dg_dark1 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         dy0 |   2.948432   33.01467     0.09   0.929    -61.75914      67.656
+  d_ln_invSh |   .0553244   .7883053     0.07   0.944    -1.489726    1.600374
+   d_ln_tert |   .0096998   .1248862     0.08   0.938    -.2350726    .2544723
+    d_ln_ngr |    1.38503   15.70066     0.09   0.930    -29.38769    32.15775
+       _cons |  -.4174946   4.488342    -0.09   0.926    -9.214484    8.379495
+------------------------------------------------------------------------------
+Endogenous: dy0
+Exogenous:  d_ln_invSh d_ln_tert d_ln_ngr y012
+
+Instrumental-variables 2SLS regression            Number of obs   =        118
+                                                  Wald chi2(4)    =       0.07
+                                                  Prob > chi2     =     0.9994
+                                                  R-squared       =          .
+                                                  Root MSE        =     .46236
+
+------------------------------------------------------------------------------
+             |               Robust
+    dg_lnGDP | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         dy0 |    -7.8789   81.40025    -0.10   0.923    -167.4205    151.6627
+  d_ln_invSh |  -.1807044   1.933965    -0.09   0.926    -3.971206    3.609797
+   d_ln_tert |  -.0276008   .3132787    -0.09   0.930    -.6416158    .5864142
+    d_ln_ngr |  -3.478077   38.83463    -0.09   0.929    -79.59256    72.63641
+       _cons |   1.034864   11.06607     0.09   0.925    -20.65424    22.72397
+------------------------------------------------------------------------------
+Endogenous: dy0
+Exogenous:  d_ln_invSh d_ln_tert d_ln_ngr y012
+
+Instrumental-variables 2SLS regression            Number of obs   =        118
+                                                  Wald chi2(4)    =       0.05
+                                                  Prob > chi2     =     0.9997
+                                                  R-squared       =          .
+                                                  Root MSE        =      .0913
+
+------------------------------------------------------------------------------
+             |               Robust
+   dg_light2 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         dy0 |  -1.534024   16.14742    -0.10   0.924    -33.18239    30.11434
+  d_ln_invSh |  -.0334407   .3841887    -0.09   0.931    -.7864368    .7195553
+   d_ln_tert |  -.0052848    .061811    -0.09   0.932    -.1264322    .1158626
+    d_ln_ngr |  -.6890083   7.697436    -0.09   0.929    -15.77571    14.39769
+       _cons |   .2057712   2.195187     0.09   0.925    -4.096716    4.508258
+------------------------------------------------------------------------------
+Endogenous: dy0
+Exogenous:  d_ln_invSh d_ln_tert d_ln_ngr y012
+
+Instrumental-variables 2SLS regression            Number of obs   =        118
+                                                  Wald chi2(4)    =       0.08
+                                                  Prob > chi2     =     0.9993
+                                                  R-squared       =          .
+                                                  Root MSE        =     .37135
+
+------------------------------------------------------------------------------
+             |               Robust
+    dg_dark2 | Coefficient  std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+         dy0 |  -6.344876   65.28446    -0.10   0.923    -134.3001    121.6103
+  d_ln_invSh |  -.1472637   1.550536    -0.09   0.924    -3.186258    2.891731
+   d_ln_tert |   -.022316      .2516    -0.09   0.929    -.5154429    .4708109
+    d_ln_ngr |  -2.789068    31.1518    -0.09   0.929    -63.84548    58.26734
+       _cons |   .8290932   8.875195     0.09   0.926    -16.56597    18.22416
+------------------------------------------------------------------------------
+Endogenous: dy0
+Exogenous:  d_ln_invSh d_ln_tert d_ln_ngr y012
+
+. 
+. 
+. 
+. **=====================================================
+. ** 6. LaTeX table
+. **=====================================================
+. tempname fh
+
+. file open `fh' using "../results/tabs/ld_panel.tex", write replace text
+
+. file write `fh' "\centering" _n "\begin{threeparttable}" _n "\small" _n "\set
+> length{\tabcolsep}{4pt}" _n
+
+. file write `fh' "\begin{tabular}{l *{3}{S[table-format=-2.3, table-space-text
+> -post=\sym{***}]}}" _n "\toprule" _n
+
+. file write `fh' " & {GDP} & {Light} & {Dark} \\" _n " & {(1)} & {(2)} & {(3)}
+>  \\" _n "\midrule" _n
+
+. 
+. local lP = "Pooled \(b=" + string($bP, "%5.3f") + "\)"
+
+. local lW = "Within-district \(b=" + string($bW, "%5.3f") + "\)"
+
+. local labB1 "(1) `lP'"
+
+. local labB2 "(2) `lW'"
+
+. local labB3 "(3) `lP'"
+
+. local labB4 "(4) `lW'"
+
+. local labB5 "(5) `lP'"
+
+. local labB6 "(6) `lW'"
+
+. global T = $TP
+
+. foreach r in B1 B2 B3 B4 B5 B6 {
+  2.     if "`r'" == "B1" file write `fh' "\multicolumn{4}{l}{\textit{A. Distri
+> ct and window fixed effects}} \\" _n
+  3.     if "`r'" == "B3" file write `fh' "\addlinespace" _n "\multicolumn{4}{l
+> }{\textit{B. Anderson--Hsiao (2SLS in first differences)}} \\" _n
+  4.     if "`r'" == "B5" file write `fh' "\addlinespace" _n "\multicolumn{4}{l
+> }{\textit{C. Spatial Durbin model with fixed effects (total effect)}} \\" _n
+  5.     local rowb  "`lab`r''"
+  6.     local rowse ""
+  7.     foreach v in GDP light dark {
+  8.         fmtcell ${`r'_b_`v'} ${`r'_se_`v'}
+  9.         local rowb  "`rowb' & `r(b)'"
+ 10.         local rowse "`rowse' & `r(se)'"
+ 11.     }
+ 12.     * no speeds of convergence: with T = 3 they are not informative
+.     file write `fh' "`rowb' \\" _n "`rowse' \\[2pt]" _n
+ 13. }
+
+. file write `fh' "\bottomrule" _n "\end{tabular}" _n "\begin{tablenotes}\footn
+> otesize" _n
+
+. local AHF = string($AH_F, "%6.2f")
+
+. local bWtxt = string($bW, "%5.3f") + " (standard error " + string($bW_se, "%5
+> .3f") + ", within \(R^{2}\) " + string($bW_r2, "%5.3f") + ")"
+
+. local rho1 = "GDP " + string($B5_rho_GDP, "%4.2f") + ", light " + string($B5_
+> rho_light, "%4.2f") + ", dark " + string($B5_rho_dark, "%4.2f")
+
+. local rho2 = "light " + string($B6_rho_light, "%4.2f") + ", dark " + string($
+> B6_rho_dark, "%4.2f")
+
+. local ly = "GDP \(" + string($LY_b_GDP, "%6.3f") + "\)" + " (" + string($LY_s
+> e_GDP, "%5.3f") + "), light \(" + string($LY_b_light, "%6.3f") + "\) (" + str
+> ing($LY_se_light, "%5.3f") + "), dark \(" + string($LY_b_dark, "%6.3f") + "\)
+>  (" + string($LY_se_dark, "%5.3f") + ")"
+
+. file write `fh' "\item \textit{Note}: The panel has two three-year windows, $
+> P0--$P1 and $P1--$P2 (\(T=$TP\)), and 118 districts. The dependent variables 
+> are the average annual growth over each window of log GDP per worker (GDP), l
+> ight GDP (Light) and dark GDP (Dark). The regressor is log GDP per worker at 
+> the start of the window, and the Solow controls are also measured at the star
+> t of the window. Each cell reports \(\beta\), with its standard error in pare
+> ntheses. Odd rows split GDP with the pooled elasticity (Table~\ref{tab:ld_ela
+> sticity}). Even rows use the elasticity estimated on the $P0, $P1 and $P2 lev
+> els with district and year fixed effects, which is `bWtxt'. Panel A uses 236 
+> observations, with standard errors clustered by district. Panel B uses first 
+> differences between the windows, and the change in initial log GDP per worker
+>  is instrumented with its $P0 level (2SLS, robust standard errors; first-stag
+> e \(F = `AHF'\)). In A and B, \(\beta_{\text{GDP}} = \beta_{\text{Light}} + \
+> beta_{\text{Dark}}\). Panel C reports a spatial Durbin model (maximum likelih
+> ood, district and window fixed effects by direct demeaning) with spatial lags
+>  of growth, the initial level and the controls. Its \(\beta\) is the total ef
+> fect as reported by xsmle, that is, the mean of 999 simulated draws; the plug
+> -in estimate differs slightly. The simulated standard errors are clustered by
+>  district. The estimates of \(\rho\) are as follows: row (5), `rho1'; row (6)
+> , `rho2'. Row (5) is also re-estimated with the Lee--Yu transformation, for w
+> hich xsmle keeps only the district fixed effects: `ly'. \(W\) is the row-stan
+> dardized queen contiguity of Thiessen polygons. \sym{***} \(p<0.01\), \sym{**
+> } \(p<0.05\), \sym{*} \(p<0.1\)." _n
+
+. file write `fh' "\end{tablenotes}" _n "\end{threeparttable}" _n
+
+. file close `fh'
+
+. 
+. 
+. 
+. **=====================================================
+. ** 7. Key numbers for the text
+. **=====================================================
+. di "Correlation of growth across the two windows: GDP per worker " %6.3f $rho
+> _lnGDP ", total GDP " %6.3f $rho_lnGDPtot ", labour force " %6.3f $rho_lnLF
+Correlation of growth across the two windows: GDP per worker -0.112, total GDP 
+>  0.408, labour force -0.288
+
+. di "Pooled b = " %6.3f $bP ";  within b = " %6.3f $bW " (se " %6.3f $bW_se ",
+>  within R2 " %5.3f $bW_r2 ", N " $bW_N ")"
+Pooled b =  0.792;  within b =  0.112 (se  0.027, within R2 0.140, N 354)
+
+. di "Lee-Yu, pooled b: GDP " %7.4f $LY_b_GDP " (" %6.4f $LY_se_GDP ")  light "
+>  %7.4f $LY_b_light " (" %6.4f $LY_se_light ")  dark " %7.4f $LY_b_dark " (" %
+> 6.4f $LY_se_dark ")"
+Lee-Yu, pooled b: GDP -0.2814 (0.0331)  light -0.1836 (0.0738)  dark -0.0943 (0
+> .0697)
+
+. di "Anderson-Hsiao first stage: coefficient on ln y_$P0 " %7.4f $AH_fs ", F =
+>  " %7.2f $AH_F
+Anderson-Hsiao first stage: coefficient on ln y_2014  0.0009, F =    0.01
+
+. foreach r in B1 B2 B3 B4 B5 B6 {
+  2.     global T = $TP
+  3.     foreach v in GDP light dark {
+  4.         speedhl ${`r'_b_`v'} ${`r'_se_`v'}
+  5.         local p = 2 * normal(-abs(${`r'_b_`v'} / ${`r'_se_`v'}))
+  6.         di "`r' `v': beta " %7.4f ${`r'_b_`v'} " (se " %6.4f ${`r'_se_`v'}
+>  ", p " %5.3f `p' ")  speed " %6.2f 100 * r(lam) "  half-life " %6.1f r(hl)
+  7.     }
+  8. }
+B1 GDP: beta -0.3531 (se 0.0294, p 0.000)  speed      .  half-life      .
+B1 light: beta -0.3546 (se 0.0985, p 0.000)  speed      .  half-life      .
+B1 dark: beta  0.0015 (se 0.0979, p 0.988)  speed  -0.15  half-life      .
+B2 GDP: beta -0.3531 (se 0.0294, p 0.000)  speed      .  half-life      .
+B2 light: beta -0.0502 (se 0.0140, p 0.000)  speed   5.45  half-life   12.7
+B2 dark: beta -0.3029 (se 0.0304, p 0.000)  speed  79.77  half-life    0.9
+B3 GDP: beta -7.8789 (se 81.4002, p 0.923)  speed      .  half-life      .
+B3 light: beta -10.8273 (se 113.9705, p 0.924)  speed      .  half-life      .
+B3 dark: beta  2.9484 (se 33.0147, p 0.929)  speed -76.23  half-life      .
+B4 GDP: beta -7.8789 (se 81.4002, p 0.923)  speed      .  half-life      .
+B4 light: beta -1.5340 (se 16.1474, p 0.924)  speed      .  half-life      .
+B4 dark: beta -6.3449 (se 65.2845, p 0.923)  speed      .  half-life      .
+B5 GDP: beta -0.3393 (se 0.0808, p 0.000)  speed      .  half-life      .
+B5 light: beta  0.3366 (se 0.3226, p 0.297)  speed -23.27  half-life      .
+B5 dark: beta -0.5628 (se 0.2761, p 0.042)  speed      .  half-life      .
+B6 GDP: beta -0.3393 (se 0.0808, p 0.000)  speed      .  half-life      .
+B6 light: beta  0.0477 (se 0.0457, p 0.297)  speed  -4.46  half-life      .
+B6 dark: beta -0.3613 (se 0.0774, p 0.000)  speed      .  half-life      .
+
+. 
+. 
+. 
+. ** 99. Close log file
+. log close
+      name:  <unnamed>
+       log:  <root>/code90-light_dar
+> k_decomposition/light_dark_panel.txt
+  log type:  text
+ closed on:   6 Dec 2026, 16:16:34
+-------------------------------------------------------------------------------

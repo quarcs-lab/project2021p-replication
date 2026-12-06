@@ -1,0 +1,37 @@
+\centering
+\begin{threeparttable}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{l S[table-format=1.3] S[table-format=3.0] @{\hspace{5pt}} *{9}{S[table-format=-1.3, table-space-text-post=\sym{***}]} *{3}{S[table-format=-2.0]}}
+\toprule
+ & & & \multicolumn{3}{c}{Unconditional} & \multicolumn{3}{c}{Province FE} & \multicolumn{3}{c}{Solow controls} & \multicolumn{3}{c}{\(\Delta\) variance (\%)} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}\cmidrule(lr){13-15}
+Check & {\(b\)} & {\(N\)} & {GDP} & {Light} & {Dark} & {GDP} & {Light} & {Dark} & {GDP} & {Light} & {Dark} & {GDP} & {Light} & {Dark} \\
+\midrule
+(0) Baseline & 0.792 & 118 & -0.002 & -0.023\sym{***} & 0.021\sym{***} & -0.004\sym{**} & -0.028\sym{***} & 0.024\sym{***} & -0.004 & -0.018\sym{***} & 0.014\sym{***} & -2 & -29 & 33 \\
+ & {} & {} & (0.003) & (0.004) & (0.004) & (0.002) & (0.004) & (0.004) & (0.003) & (0.005) & (0.005) & {} & {} & {} \\
+\midrule
+(1) End in 2019 & 0.804 & 118 & -0.001 & -0.022\sym{***} & 0.021\sym{***} & -0.003 & -0.027\sym{***} & 0.024\sym{***} & -0.002 & -0.016\sym{***} & 0.014\sym{***} & 1 & -28 & 26 \\
+ & {} & {} & (0.003) & (0.004) & (0.004) & (0.002) & (0.005) & (0.005) & (0.003) & (0.006) & (0.005) & {} & {} & {} \\
+(2) Two-year averages & 0.792 & 118 & -0.002 & -0.026\sym{***} & 0.025\sym{***} & -0.004\sym{*} & -0.031\sym{***} & 0.027\sym{***} & -0.004 & -0.020\sym{***} & 0.017\sym{***} & -1 & -31 & 34 \\
+ & {} & {} & (0.002) & (0.004) & (0.004) & (0.002) & (0.004) & (0.004) & (0.003) & (0.005) & (0.004) & {} & {} & {} \\
+(3) \(b\) from 2013 & 0.810 & 118 & -0.002 & -0.024\sym{***} & 0.021\sym{***} & -0.004\sym{**} & -0.029\sym{***} & 0.024\sym{***} & -0.004 & -0.018\sym{***} & 0.014\sym{***} & -2 & -29 & 34 \\
+ & {} & {} & (0.003) & (0.004) & (0.004) & (0.002) & (0.004) & (0.004) & (0.003) & (0.005) & (0.005) & {} & {} & {} \\
+(4) \(b\) from 2020 & 0.681 & 118 & -0.002 & -0.020\sym{***} & 0.017\sym{***} & -0.004\sym{**} & -0.024\sym{***} & 0.020\sym{***} & -0.004 & -0.015\sym{***} & 0.011\sym{***} & -2 & -29 & 30 \\
+ & {} & {} & (0.003) & (0.003) & (0.004) & (0.002) & (0.003) & (0.004) & (0.003) & (0.004) & (0.004) & {} & {} & {} \\
+(5) Excl. Jakarta & 0.704 & 112 & -0.006\sym{***} & -0.026\sym{***} & 0.021\sym{***} & -0.005\sym{**} & -0.026\sym{***} & 0.021\sym{***} & -0.007\sym{***} & -0.021\sym{***} & 0.014\sym{***} & -6 & -27 & 42 \\
+ & {} & {} & (0.002) & (0.004) & (0.004) & (0.002) & (0.004) & (0.004) & (0.003) & (0.006) & (0.005) & {} & {} & {} \\
+(6) Excl. mining & 0.864 & 109 & -0.001 & -0.025\sym{***} & 0.024\sym{***} & -0.004\sym{**} & -0.028\sym{***} & 0.023\sym{***} & -0.003 & -0.016\sym{***} & 0.013\sym{***} & 0 & -26 & 48 \\
+ & {} & {} & (0.003) & (0.004) & (0.003) & (0.002) & (0.004) & (0.004) & (0.003) & (0.005) & (0.004) & {} & {} & {} \\
+(7) Excl. outliers & 0.810 & 112 & -0.003\sym{*} & -0.028\sym{***} & 0.024\sym{***} & -0.005\sym{**} & -0.029\sym{***} & 0.025\sym{***} & -0.005\sym{**} & -0.020\sym{***} & 0.015\sym{***} & -3 & -28 & 50 \\
+ & {} & {} & (0.002) & (0.003) & (0.004) & (0.002) & (0.004) & (0.004) & (0.002) & (0.004) & (0.004) & {} & {} & {} \\
+(8) Median lights & 0.795 & 118 & -0.002 & -0.024\sym{***} & 0.021\sym{***} & -0.004\sym{**} & -0.028\sym{***} & 0.024\sym{***} & -0.004 & -0.019\sym{***} & 0.014\sym{***} & -2 & -31 & 34 \\
+ & {} & {} & (0.003) & (0.004) & (0.004) & (0.002) & (0.004) & (0.004) & (0.003) & (0.005) & (0.004) & {} & {} & {} \\
+(9) Earlier lights data & 0.762 & 118 & -0.002 & -0.033\sym{***} & 0.030\sym{***} & -0.004\sym{**} & -0.029\sym{***} & 0.025\sym{***} & -0.004 & -0.024\sym{***} & 0.020\sym{***} & -2 & -53 & 30 \\
+ & {} & {} & (0.003) & (0.005) & (0.006) & (0.002) & (0.006) & (0.006) & (0.003) & (0.006) & (0.006) & {} & {} & {} \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item \textit{Note}: The table reports the convergence coefficient \(\beta\) on initial log GDP per worker for the average annual growth of log GDP per worker (GDP), light GDP and dark GDP. Light GDP \(= b \times\) log NTL per worker, and dark GDP \(=\) log GDP per worker \(-\) light GDP. Estimates are OLS, with heteroskedasticity-robust standard errors in parentheses, for 118 districts unless stated otherwise. In each specification, \(\beta_{\text{GDP}} = \beta_{\text{Light}} + \beta_{\text{Dark}}\). The Solow controls are the log investment share, the log share of tertiary-educated workers and log(1 + labour-force growth), all in 2013. \(\Delta\) variance is the percentage change in the cross-district variance between the start and the end of the period. \(b\) is the elasticity that defines the split; it is re-estimated on the sample of each check (pooled OLS with year effects), except in (3)--(4). The checks are as follows. (1) Sample period 2013--2019. (2) Averages of 2013 and 2014 and of 2019 and 2020. (3)--(4) \(b\) from the 2013 or the 2020 cross-section. (5) Without the six districts of DKI Jakarta. (6) Without the nine districts where mining exceeded 10 percent of GRDP in 2013. (7) Without the six districts with an absolute studentized residual above 2.5 in at least one of the three baseline unconditional regressions (GDP, light and dark): Kab. Banyuwangi, Kab. Bojonegoro, Kab. Indramayu, Kab. Kepulauan Seribu, Kab. Temanggung, Kota Jakarta Pusat. (8) Lights from the median-masked rather than the average-masked VIIRS VNL V2.1 composites. (9) Lights from an earlier extraction of annual VIIRS composites of undocumented version (Ciamis without Pangandaran). \sym{***} \(p<0.01\), \sym{**} \(p<0.05\), \sym{*} \(p<0.1\).
+\end{tablenotes}
+\end{threeparttable}

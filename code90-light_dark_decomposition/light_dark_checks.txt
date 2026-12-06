@@ -1,0 +1,1227 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  <root>/code90-light_dar
+> k_decomposition/light_dark_checks.txt
+  log type:  text
+ opened on:   6 Dec 2026, 16:15:23
+
+. 
+. global CTRL ln_invSh ln_tert ln_ngr
+
+. set scheme stcolor
+
+. global cGDP   "0 0 0"
+
+. global cLight "230 159 0"
+
+. global cDark  "0 114 178"
+
+. graph set window fontface "Helvetica"
+not available in non-GUI version
+
+. run fig_settings.do   // figure size, text sizes, export resolution; programs
+>  gexport and minuslab
+
+. run sample_settings.do   // sample period: $Y0, $Y1, $T, $NY
+
+. 
+. 
+. 
+. **=====================================================
+. ** 3. Helper programs
+. **=====================================================
+. capture program drop pstars
+
+. program define pstars, rclass
+  1.     args b se
+  2.     local p = 2 * normal(-abs(`b' / `se'))
+  3.     local s ""
+  4.     if `p' < 0.10 local s "\sym{*}"
+  5.     if `p' < 0.05 local s "\sym{**}"
+  6.     if `p' < 0.01 local s "\sym{***}"
+  7.     return local s "`s'"
+  8. end
+
+. 
+. capture program drop fmtcell
+
+. program define fmtcell, rclass
+  1.     args b se
+  2.     pstars `b' `se'
+  3.     local st "`r(s)'"
+  4.     return local b  = string(`b', "%7.3f") + "`st'"
+  5.     return local se = "(" + string(`se', "%7.3f") + ")"
+  6. end
+
+. 
+. * One check: split with elasticity b, build the cross-section between the sta
+> rt and end years
+. * (averaged when two years are given), and store beta (3 specifications x GDP
+> /light/dark) and the
+. * change in variance in globals ck<k>_*. Option outliers saves the districts 
+> with
+. * |studentized residual| > 2.5 in any unconditional regression to the file in
+>  outfile().
+. capture program drop docheck
+
+. program define docheck
+  1.     syntax, k(integer) b(real) t(real) start(numlist) end(numlist) [ifcond
+> (string) outfile(string)]
+  2.     preserve
+  3.     if `"`ifcond'"' != "" keep if `ifcond'
+  4.     recast double lnGDP   // collapse below keeps the storage type: averag
+> ing floats breaks the exact identity
+  5.     gen double light = `b' * lnNTL
+  6.     gen double dark  = lnGDP - light
+  7.     * Solow controls measured in Y0
+.     foreach c of global CTRL {
+  8.         bysort districtID: egen double c_`c' = max(cond(year == $Y0, `c', 
+> .))
+  9.     }
+ 10.     gen byte per = .
+ 11.     foreach y of numlist `start' {
+ 12.         replace per = 1 if year == `y'
+ 13.     }
+ 14.     foreach y of numlist `end' {
+ 15.         replace per = 2 if year == `y'
+ 16.     }
+ 17.     keep if per < .
+ 18.     collapse (mean) lnGDP light dark (first) provinceID c_*, by(districtID
+>  per)
+ 19.     reshape wide lnGDP light dark, i(districtID) j(per)
+ 20.     rename c_* *
+ 21.     gen double y0 = lnGDP1
+ 22.     rename (lnGDP1 lnGDP2) (GDP1 GDP2)
+ 23.     foreach v in GDP light dark {
+ 24.         gen double g_`v' = (`v'2 - `v'1) / `t'
+ 25.         quietly summarize `v'1
+ 26.         local v1 = r(Var)
+ 27.         quietly summarize `v'2
+ 28.         global ck`k'_dv_`v' = r(Var) - `v1'
+ 29.         global ck`k'_pv_`v' = 100 * (r(Var) / `v1' - 1)
+ 30.     }
+ 31.     global ck`k'_N = _N
+ 32.     global ck`k'_b = `b'
+ 33.     if "`outfile'" != "" gen byte out = 0
+ 34.     forvalues s = 1/3 {
+ 35.         local X ""
+ 36.         if `s' == 2 local X "i.provinceID"
+ 37.         if `s' == 3 local X "$CTRL"
+ 38.         foreach v in GDP light dark {
+ 39.             quietly reg g_`v' y0 `X', vce(robust)
+ 40.             global ck`k'_b_`v'_`s'  = _b[y0]
+ 41.             global ck`k'_se_`v'_`s' = _se[y0]
+ 42.             if "`outfile'" != "" & `s' == 1 {
+ 43.                 * studentized residuals (they do not depend on the standar
+> d errors)
+.                 quietly reg g_`v' y0
+ 44.                 predict double rs, rstudent
+ 45.                 replace out = 1 if abs(rs) > 2.5
+ 46.                 drop rs
+ 47.             }
+ 48.         }
+ 49.         assert abs(${ck`k'_b_GDP_`s'} - ${ck`k'_b_light_`s'} - ${ck`k'_b_d
+> ark_`s'}) < 1e-8
+ 50.         assert e(N) == _N
+ 51.     }
+ 52.     if "`outfile'" != "" {
+ 53.         di as txt "Statistical outliers (|studentized residual| > 2.5 in a
+> ny unconditional regression):"
+ 54.         list districtID if out == 1, noobs clean
+ 55.         keep districtID out
+ 56.         save "`outfile'", replace
+ 57.     }
+ 58.     di as res "Check `k': b = " %6.3f `b' "  N = " _N "  beta (uncond.) GD
+> P " %7.4f ${ck`k'_b_GDP_1} ///
+>         "  light " %7.4f ${ck`k'_b_light_1} "  dark " %7.4f ${ck`k'_b_dark_1}
+>  ///
+>         "  dVar GDP " %6.3f ${ck`k'_dv_GDP} " light " %6.3f ${ck`k'_dv_light}
+>  " dark " %6.3f ${ck`k'_dv_dark}
+ 59.     restore
+ 60. end
+
+. 
+. 
+. 
+. **=====================================================
+. ** 4. Data
+. **=====================================================
+. use "../data/java118_NEW.dta", clear
+
+. keep districtID district provinceID year ln_GDP2pw10000 ln_NTLpw10000 NTL_med
+>  NTL_old lf GDP GDP2 $CTRL
+
+. keep if year >= $Y0
+(118 observations deleted)
+
+. assert _N == 118 * $NY
+
+. rename (ln_GDP2pw10000 ln_NTLpw10000) (lnGDP lnNTL)
+
+. * Alternative lights series, per worker (as ln_NTLpw10000 in merge_datasets.d
+> o)
+. gen double lnNTL_med = ln(10000 * NTL_med / lf)
+
+. gen double lnNTL_old = ln(10000 * NTL_old / lf)
+
+. drop NTL_med NTL_old lf
+
+. * Mining share of GRDP in Y0: 1 - GRDP excluding mining / GRDP including mini
+> ng
+. bysort districtID: egen double msh = max(cond(year == $Y0, 1 - GDP / GDP2, .)
+> )
+
+. drop GDP GDP2
+
+. gen byte jakarta = floor(districtID / 100) == 31
+
+. gen byte mining  = msh > 0.10
+
+. tab jakarta if year == $Y0
+
+    jakarta |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          0 |        112       94.92       94.92
+          1 |          6        5.08      100.00
+------------+-----------------------------------
+      Total |        118      100.00
+
+. tab mining if year == $Y0
+
+     mining |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          0 |        109       92.37       92.37
+          1 |          9        7.63      100.00
+------------+-----------------------------------
+      Total |        118      100.00
+
+. quietly count if mining & year == $Y0
+
+. global nmining = r(N)
+
+. list districtID district msh if mining & year == $Y0, noobs clean
+
+    distri~D                     district         msh  
+        3101   Kabupaten Kepulauan Seribu   .79380929  
+        3212          Kabupaten Indramayu   .16503259  
+        3213             Kabupaten Subang   .12068758  
+        3316              Kabupaten Blora   .14457294  
+        3522         Kabupaten Bojonegoro   .47729881  
+        3525             Kabupaten Gresik   .10934054  
+        3526          Kabupaten Bangkalan    .3856918  
+        3527            Kabupaten Sampang   .27915023  
+        3529            Kabupaten Sumenep   .31477877  
+
+. sort districtID year
+
+. 
+. 
+. 
+. **=====================================================
+. ** 5. The checks
+. **=====================================================
+. * (0) Baseline
+. reg lnGDP lnNTL i.year, vce(cluster districtID)
+
+Linear regression                               Number of obs     =        944
+                                                F(8, 117)         =      51.50
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.3615
+                                                Root MSE          =     .58708
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .7918966   .0868299     9.12   0.000     .6199345    .9638588
+             |
+        year |
+       2014  |   .0631546   .0080686     7.83   0.000     .0471752     .079134
+       2015  |  -.0085725   .0148889    -0.58   0.566    -.0380592    .0209141
+       2016  |   .0704885    .013577     5.19   0.000        .0436     .097377
+       2017  |  -.0059412   .0217189    -0.27   0.785    -.0489543     .037072
+       2018  |   -.080858   .0319768    -2.53   0.013    -.1441864   -.0175296
+       2019  |  -.0858953   .0366352    -2.34   0.021    -.1584494   -.0133413
+       2020  |  -.1248115   .0354106    -3.52   0.001    -.1949404   -.0546827
+             |
+       _cons |   2.606587   .3756016     6.94   0.000     1.862728    3.350446
+------------------------------------------------------------------------------
+
+. local b0 = _b[lnNTL]
+
+. tempfile outl
+
+. docheck, k(0) b(`b0') t($T) start($Y0) end(2020) outfile(`outl')
+(944 missing values generated)
+(118 real changes made)
+(118 real changes made)
+(708 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+(5 real changes made)
+(1 real change made)
+(0 real changes made)
+Statistical outliers (|studentized residual| > 2.5 in any unconditional regress
+> ion):
+
+    distri~D  
+        3101  
+        3173  
+        3212  
+        3323  
+        3510  
+        3522  
+(file /var/folders/tq/t98kb27n6djgrh085g476yhc0000gn/T//St32899.000001 not
+    found)
+file /var/folders/tq/t98kb27n6djgrh085g476yhc0000gn/T//St32899.000001 saved
+    as .dta format
+Check 0: b =  0.792  N = 118  beta (uncond.) GDP -0.0024  light -0.0230  dark  
+> 0.0206  dVar GDP -0.008 light -0.060 dark  0.104
+
+. 
+. * Check: the baseline reproduces Table ld_beta and the OLS columns of ld_sdm 
+> (models 1-3)
+. preserve
+
+. use "../data/java118_light_dark_coefs.dta", clear
+
+. keep if method == "OLS" & model <= 3
+(15 observations deleted)
+
+. forvalues i = 1/`=_N' {
+  2.     local m = model[`i']
+  3.     local v = var[`i']
+  4.     assert abs(b[`i'] - ${ck0_b_`v'_`m'}) < 1e-8
+  5. }
+
+. restore
+
+. 
+. * (1) End in 2019
+. reg lnGDP lnNTL i.year if year <= 2019, vce(cluster districtID)
+
+Linear regression                               Number of obs     =        826
+                                                F(7, 117)         =      34.20
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.3823
+                                                Root MSE          =     .57839
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .8042361   .0847689     9.49   0.000     .6363556    .9721165
+             |
+        year |
+       2014  |   .0634025   .0081316     7.80   0.000     .0472983    .0795067
+       2015  |  -.0103588   .0148476    -0.70   0.487    -.0397636    .0190461
+       2016  |   .0693864   .0138105     5.02   0.000     .0420353    .0967374
+       2017  |  -.0087785   .0219083    -0.40   0.689    -.0521667    .0346097
+       2018  |   -.085457    .031952    -2.67   0.009    -.1487364   -.0221776
+       2019  |  -.0911387   .0364689    -2.50   0.014    -.1633634   -.0189139
+             |
+       _cons |   2.551571   .3660868     6.97   0.000     1.826555    3.276586
+------------------------------------------------------------------------------
+
+. docheck, k(1) b(`=_b[lnNTL]') t(`=2019 - $Y0') start($Y0) end(2019)
+(944 missing values generated)
+(118 real changes made)
+(118 real changes made)
+(708 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 1: b =  0.804  N = 118  beta (uncond.) GDP -0.0007  light -0.0216  dark  
+> 0.0209  dVar GDP  0.003 light -0.060 dark  0.080
+
+. 
+. * (2) Two-year averages at the endpoints (same years for b as the baseline)
+. docheck, k(2) b(`b0') t(`=2019 - $Y0') start($Y0 `=$Y0 + 1') end(2019 2020)
+(944 missing values generated)
+(118 real changes made)
+(118 real changes made)
+(118 real changes made)
+(118 real changes made)
+(472 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 2: b =  0.792  N = 118  beta (uncond.) GDP -0.0016  light -0.0262  dark  
+> 0.0246  dVar GDP -0.004 light -0.068 dark  0.101
+
+. 
+. * (3)-(4) b from the Y0 and from the 2020 cross-section
+. reg lnGDP lnNTL if year == $Y0, vce(robust)
+
+Linear regression                               Number of obs     =        118
+                                                F(1, 116)         =      75.91
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.4148
+                                                Root MSE          =     .56019
+
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .8100569   .0929768     8.71   0.000     .6259046    .9942093
+       _cons |   2.525618   .4098645     6.16   0.000      1.71383    3.337406
+------------------------------------------------------------------------------
+
+. docheck, k(3) b(`=_b[lnNTL]') t($T) start($Y0) end(2020)
+(944 missing values generated)
+(118 real changes made)
+(118 real changes made)
+(708 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 3: b =  0.810  N = 118  beta (uncond.) GDP -0.0024  light -0.0235  dark  
+> 0.0211  dVar GDP -0.008 light -0.063 dark  0.105
+
+. reg lnGDP lnNTL if year == 2020, vce(robust)
+
+Linear regression                               Number of obs     =        118
+                                                F(1, 116)         =      33.68
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.2123
+                                                Root MSE          =     .64475
+
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .6806044   .1172685     5.80   0.000     .4483393    .9128695
+       _cons |   3.024108   .5549927     5.45   0.000     1.924875    4.123341
+------------------------------------------------------------------------------
+
+. docheck, k(4) b(`=_b[lnNTL]') t($T) start($Y0) end(2020)
+(944 missing values generated)
+(118 real changes made)
+(118 real changes made)
+(708 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 4: b =  0.681  N = 118  beta (uncond.) GDP -0.0024  light -0.0198  dark  
+> 0.0174  dVar GDP -0.008 light -0.045 dark  0.095
+
+. 
+. * (5) Without Jakarta
+. reg lnGDP lnNTL i.year if !jakarta, vce(cluster districtID)
+
+Linear regression                               Number of obs     =        896
+                                                F(8, 111)         =      66.97
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.4244
+                                                Root MSE          =     .45715
+
+                           (Std. err. adjusted for 112 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .7043218    .066656    10.57   0.000     .5722384    .8364051
+             |
+        year |
+       2014  |   .0649898   .0070882     9.17   0.000      .050944    .0790356
+       2015  |   .0022136   .0135421     0.16   0.870     -.024621    .0290482
+       2016  |   .0824515   .0122107     6.75   0.000     .0582552    .1066479
+       2017  |   .0118397    .019295     0.61   0.541    -.0263947    .0500741
+       2018  |   -.051248   .0276916    -1.85   0.067    -.1061207    .0036247
+       2019  |  -.0571121   .0309177    -1.85   0.067    -.1183775    .0041534
+       2020  |  -.0985754   .0305419    -3.23   0.002    -.1590961   -.0380547
+             |
+       _cons |   2.914804   .2819651    10.34   0.000     2.356071    3.473537
+------------------------------------------------------------------------------
+
+. docheck, k(5) b(`=_b[lnNTL]') t($T) start($Y0) end(2020) ifcond(!jakarta)
+(48 observations deleted)
+(896 missing values generated)
+(112 real changes made)
+(112 real changes made)
+(672 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              224   ->   112         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 5: b =  0.704  N = 112  beta (uncond.) GDP -0.0058  light -0.0264  dark  
+> 0.0205  dVar GDP -0.022 light -0.044 dark  0.075
+
+. 
+. * (6) Without the mining-intensive districts
+. reg lnGDP lnNTL i.year if !mining, vce(cluster districtID)
+
+Linear regression                               Number of obs     =        872
+                                                F(8, 108)         =      53.88
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.4339
+                                                Root MSE          =     .54531
+
+                           (Std. err. adjusted for 109 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .8636891   .0866811     9.96   0.000      .691872    1.035506
+             |
+        year |
+       2014  |   .0682807   .0067487    10.12   0.000     .0549037    .0816577
+       2015  |  -.0084697   .0135311    -0.63   0.533    -.0352907    .0183512
+       2016  |   .0764838   .0128092     5.97   0.000     .0510937    .1018739
+       2017  |  -.0149985   .0226949    -0.66   0.510    -.0599836    .0299867
+       2018  |  -.0978744   .0325834    -3.00   0.003    -.1624603   -.0332884
+       2019  |  -.1107588   .0364835    -3.04   0.003    -.1830754   -.0384423
+       2020  |  -.1441258   .0350281    -4.11   0.000    -.2135576   -.0746939
+             |
+       _cons |    2.28752   .3625926     6.31   0.000     1.568799    3.006242
+------------------------------------------------------------------------------
+
+. docheck, k(6) b(`=_b[lnNTL]') t($T) start($Y0) end(2020) ifcond(!mining)
+(72 observations deleted)
+(872 missing values generated)
+(109 real changes made)
+(109 real changes made)
+(654 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              218   ->   109         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 6: b =  0.864  N = 109  beta (uncond.) GDP -0.0011  light -0.0249  dark  
+> 0.0238  dVar GDP -0.001 light -0.062 dark  0.120
+
+. 
+. * (7) Without the statistical outliers of the baseline
+. merge m:1 districtID using `outl', assert(match) nogen
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                               944  
+    -----------------------------------------
+
+. reg lnGDP lnNTL i.year if !out, vce(cluster districtID)
+
+Linear regression                               Number of obs     =        896
+                                                F(8, 111)         =      67.31
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.4245
+                                                Root MSE          =     .51372
+
+                           (Std. err. adjusted for 112 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |     .80977   .0750902    10.78   0.000     .6609737    .9585663
+             |
+        year |
+       2014  |   .0613421   .0071199     8.62   0.000     .0472336    .0754507
+       2015  |  -.0095331   .0134119    -0.71   0.479    -.0361097    .0170435
+       2016  |   .0766497    .011919     6.43   0.000     .0530314     .100268
+       2017  |  -.0064305   .0202904    -0.32   0.752    -.0466373    .0337762
+       2018  |  -.0849056   .0291496    -2.91   0.004    -.1426675   -.0271437
+       2019  |   -.094852   .0326057    -2.91   0.004    -.1594623   -.0302417
+       2020  |  -.1326473   .0313289    -4.23   0.000    -.1947276    -.070567
+             |
+       _cons |   2.490076   .3163198     7.87   0.000     1.863267    3.116885
+------------------------------------------------------------------------------
+
+. docheck, k(7) b(`=_b[lnNTL]') t($T) start($Y0) end(2020) ifcond(!out)
+(48 observations deleted)
+(896 missing values generated)
+(112 real changes made)
+(112 real changes made)
+(672 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              224   ->   112         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 7: b =  0.810  N = 112  beta (uncond.) GDP -0.0031  light -0.0275  dark  
+> 0.0245  dVar GDP -0.014 light -0.059 dark  0.109
+
+. quietly count if out & year == $Y0
+
+. global nout = r(N)
+
+. levelsof district if out & year == $Y0, local(outnames) clean separate(", ")
+Kabupaten Banyuwangi, Kabupaten Bojonegoro, Kabupaten Indramayu, Kabupaten Kepu
+> lauan Seribu, Kabupaten Temanggung, Kota Jakarta Pusat
+
+. local outnames : subinstr local outnames "Kabupaten " "Kab. ", all
+
+. di "Outliers: `outnames'"
+Outliers: Kab. Banyuwangi, Kab. Bojonegoro, Kab. Indramayu, Kab. Kepulauan Seri
+> bu, Kab. Temanggung, Kota Jakarta Pusat
+
+. 
+. * (8)-(9) Other lights series: swap lnNTL, re-estimate b, and swap back
+. local k = 7
+
+. foreach alt in med old {
+  2.     local ++k
+  3.     rename lnNTL lnNTL_base
+  4.     gen double lnNTL = lnNTL_`alt'
+  5.     reg lnGDP lnNTL i.year, vce(cluster districtID)
+  6.     docheck, k(`k') b(`=_b[lnNTL]') t($T) start($Y0) end(2020)
+  7.     drop lnNTL
+  8.     rename lnNTL_base lnNTL
+  9. }
+
+Linear regression                               Number of obs     =        944
+                                                F(8, 117)         =      57.08
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.3656
+                                                Root MSE          =      .5852
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |    .795233   .0887781     8.96   0.000     .6194126    .9710535
+             |
+        year |
+       2014  |   .0582139   .0077633     7.50   0.000      .042839    .0735887
+       2015  |   -.016591   .0158433    -1.05   0.297    -.0479679    .0147858
+       2016  |   .0715002   .0137646     5.19   0.000     .0442402    .0987603
+       2017  |  -.0229605   .0233594    -0.98   0.328    -.0692225    .0233016
+       2018  |  -.0951042   .0338906    -2.81   0.006    -.1622228   -.0279856
+       2019  |  -.0945151   .0383998    -2.46   0.015    -.1705638   -.0184664
+       2020  |  -.1332077    .036711    -3.63   0.000     -.205912   -.0605035
+             |
+       _cons |   2.620109   .3824445     6.85   0.000     1.862697     3.37752
+------------------------------------------------------------------------------
+(944 missing values generated)
+(118 real changes made)
+(118 real changes made)
+(708 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 8: b =  0.795  N = 118  beta (uncond.) GDP -0.0024  light -0.0238  dark  
+> 0.0214  dVar GDP -0.008 light -0.066 dark  0.105
+
+Linear regression                               Number of obs     =        944
+                                                F(8, 117)         =      28.71
+                                                Prob > F          =     0.0000
+                                                R-squared         =     0.3718
+                                                Root MSE          =     .58233
+
+                           (Std. err. adjusted for 118 clusters in districtID)
+------------------------------------------------------------------------------
+             |               Robust
+       lnGDP | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       lnNTL |   .7615242   .0810517     9.40   0.000     .6010055    .9220429
+             |
+        year |
+       2014  |  -.0338966   .0239047    -1.42   0.159    -.0812386    .0134454
+       2015  |  -.2669889   .0423143    -6.31   0.000    -.3507902   -.1831876
+       2016  |  -.1263516   .0374955    -3.37   0.001    -.2006095   -.0520938
+       2017  |  -.2243665   .0459735    -4.88   0.000    -.3154147   -.1333183
+       2018  |  -.3248636   .0573019    -5.67   0.000     -.438347   -.2113802
+       2019  |  -.4140694   .0696763    -5.94   0.000    -.5520596   -.2760792
+       2020  |  -.4070746   .0627455    -6.49   0.000    -.5313388   -.2828105
+             |
+       _cons |    3.13749   .3056807    10.26   0.000     2.532105    3.742874
+------------------------------------------------------------------------------
+(944 missing values generated)
+(118 real changes made)
+(118 real changes made)
+(708 observations deleted)
+(j = 1 2)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations              236   ->   118         
+Number of variables                   9   ->   11          
+j variable (2 values)               per   ->   (dropped)
+xij variables:
+                                  lnGDP   ->   lnGDP1 lnGDP2
+                                  light   ->   light1 light2
+                                   dark   ->   dark1 dark2
+-----------------------------------------------------------------------------
+Check 9: b =  0.762  N = 118  beta (uncond.) GDP -0.0024  light -0.0328  dark  
+> 0.0304  dVar GDP -0.008 light -0.151 dark  0.090
+
+. global KMAX = 9
+
+. 
+. 
+. 
+. **=====================================================
+. ** 6. Table
+. **=====================================================
+. local lab0 "Baseline"
+
+. local lab1 "End in 2019"
+
+. local lab2 "Two-year averages"
+
+. local lab3 "\(b\) from $Y0"
+
+. local lab4 "\(b\) from 2020"
+
+. local lab5 "Excl. Jakarta"
+
+. local lab6 "Excl. mining"
+
+. local lab7 "Excl. outliers"
+
+. local lab8 "Median lights"
+
+. local lab9 "Earlier lights data"
+
+. 
+. local Sc "S[table-format=-1.3, table-space-text-post=\sym{***}]"
+
+. tempname fh
+
+. file open `fh' using "../results/tabs/ld_checks.tex", write replace text
+
+. file write `fh' "\centering" _n "\begin{threeparttable}" _n "\footnotesize" _
+> n "\setlength{\tabcolsep}{2.5pt}" _n
+
+. file write `fh' "\begin{tabular}{l S[table-format=1.3] S[table-format=3.0] @{
+> \hspace{5pt}} *{9}{`Sc'} *{3}{S[table-format=-2.0]}}" _n "\toprule" _n
+
+. file write `fh' " & & & \multicolumn{3}{c}{Unconditional} & \multicolumn{3}{c
+> }{Province FE} & \multicolumn{3}{c}{Solow controls} & \multicolumn{3}{c}{\(\D
+> elta\) variance (\%)} \\" _n
+
+. file write `fh' "\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}\cmi
+> drule(lr){13-15}" _n
+
+. file write `fh' "Check & {\(b\)} & {\(N\)} & {GDP} & {Light} & {Dark} & {GDP}
+>  & {Light} & {Dark} & {GDP} & {Light} & {Dark} & {GDP} & {Light} & {Dark} \\"
+>  _n "\midrule" _n
+
+. forvalues k = 0/$KMAX {
+  2.     local rowb  = "(`k') `lab`k'' & " + string(${ck`k'_b}, "%5.3f") + " & 
+> ${ck`k'_N}"
+  3.     local rowse " & {} & {}"
+  4.     forvalues s = 1/3 {
+  5.         foreach v in GDP light dark {
+  6.             fmtcell ${ck`k'_b_`v'_`s'} ${ck`k'_se_`v'_`s'}
+  7.             local rowb  "`rowb' & `r(b)'"
+  8.             local rowse "`rowse' & `r(se)'"
+  9.         }
+ 10.     }
+ 11.     foreach v in GDP light dark {
+ 12.         local rowb  = "`rowb' & " + string(round(${ck`k'_pv_`v'}), "%4.0f"
+> )
+ 13.         local rowse = "`rowse' & {}"
+ 14.     }
+ 15.     file write `fh' "`rowb' \\" _n "`rowse' \\" _n
+ 16.     if `k' == 0 file write `fh' "\midrule" _n
+ 17. }
+
+. file write `fh' "\bottomrule" _n "\end{tabular}" _n "\begin{tablenotes}\footn
+> otesize" _n
+
+. * counts below ten in words, as in the text
+. local numw "one two three four five six seven eight nine"
+
+. local nminw = cond(inrange(${nmining}, 1, 9), word("`numw'", ${nmining}), str
+> ing(${nmining}))
+
+. local noutw = cond(inrange(${nout}, 1, 9), word("`numw'", ${nout}), string(${
+> nout}))
+
+. file write `fh' "\item \textit{Note}: The table reports the convergence coeff
+> icient \(\beta\) on initial log GDP per worker for the average annual growth 
+> of log GDP per worker (GDP), light GDP and dark GDP. Light GDP \(= b \times\)
+>  log NTL per worker, and dark GDP \(=\) log GDP per worker \(-\) light GDP. E
+> stimates are OLS, with heteroskedasticity-robust standard errors in parenthes
+> es, for 118 districts unless stated otherwise. In each specification, \(\beta
+> _{\text{GDP}} = \beta_{\text{Light}} + \beta_{\text{Dark}}\). The Solow contr
+> ols are the log investment share, the log share of tertiary-educated workers 
+> and log(1 + labour-force growth), all in $Y0. \(\Delta\) variance is the perc
+> entage change in the cross-district variance between the start and the end of
+>  the period. \(b\) is the elasticity that defines the split; it is re-estimat
+> ed on the sample of each check (pooled OLS with year effects), except in (3)-
+> -(4). The checks are as follows. (1) Sample period $Y0--2019. (2) Averages of
+>  $Y0 and `=$Y0 + 1' and of 2019 and 2020. (3)--(4) \(b\) from the $Y0 or the 
+> 2020 cross-section. (5) Without the six districts of DKI Jakarta. (6) Without
+>  the `nminw' districts where mining exceeded 10 percent of GRDP in $Y0. (7) W
+> ithout the `noutw' districts with an absolute studentized residual above 2.5 
+> in at least one of the three baseline unconditional regressions (GDP, light a
+> nd dark): `outnames'. (8) Lights from the median-masked rather than the avera
+> ge-masked VIIRS VNL V2.1 composites. (9) Lights from an earlier extraction of
+>  annual VIIRS composites of undocumented version (Ciamis without Pangandaran)
+> . \sym{***} \(p<0.01\), \sym{**} \(p<0.05\), \sym{*} \(p<0.1\)." _n
+
+. file write `fh' "\end{tablenotes}" _n "\end{threeparttable}" _n
+
+. file close `fh'
+
+. 
+. 
+. 
+. **=====================================================
+. ** 7. Coefficient plot
+. **=====================================================
+. * Rows (top to bottom): baseline OLS (3), SDM (4), checks (1)-(9) uncondition
+> al
+. clear
+
+. set obs 0
+Number of observations (_N) was 0, now 0.
+
+. gen int row = .
+
+. gen str5 var = ""
+
+. gen double b = .
+
+. gen double se = .
+
+. tempfile cp
+
+. save `cp'
+(dataset contains 0 observations)
+file /var/folders/tq/t98kb27n6djgrh085g476yhc0000gn/T//St32899.000003 saved
+    as .dta format
+
+. 
+. use "../data/java118_light_dark_coefs.dta", clear
+
+. keep if (method == "OLS" & model <= 3) | method == "SDM"
+(3 observations deleted)
+
+. gen int row = cond(method == "OLS", model, 3 + model)
+
+. keep row var b se
+
+. append using `cp'
+
+. local N0 = _N
+
+. forvalues k = 1/$KMAX {
+  2.     foreach v in GDP light dark {
+  3.         local ++N0
+  4.         set obs `N0'
+  5.         replace row = 7 + `k'                 in `N0'
+  6.         replace var = "`v'"                   in `N0'
+  7.         replace b   = ${ck`k'_b_`v'_1}        in `N0'
+  8.         replace se  = ${ck`k'_se_`v'_1}       in `N0'
+  9.     }
+ 10. }
+Number of observations (_N) was 21, now 22.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 22, now 23.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 23, now 24.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 24, now 25.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 25, now 26.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 26, now 27.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 27, now 28.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 28, now 29.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 29, now 30.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 30, now 31.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 31, now 32.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 32, now 33.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 33, now 34.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 34, now 35.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 35, now 36.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 36, now 37.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 37, now 38.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 38, now 39.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 39, now 40.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 40, now 41.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 41, now 42.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 42, now 43.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 43, now 44.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 44, now 45.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 45, now 46.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 46, now 47.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+Number of observations (_N) was 47, now 48.
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+
+. assert _N == (7 + $KMAX) * 3
+
+. gen double lo = b - invnormal(0.975) * se
+
+. gen double hi = b + invnormal(0.975) * se
+
+. 
+. * (a) Main text: baseline and the nine checks, unconditional specification
+. preserve
+
+. keep if row == 1 | row >= 8
+(18 observations deleted)
+
+. gen double ypos = cond(row == 1, 0, -(row - 6))
+
+. replace ypos = ypos + 0.22 if var == "GDP"
+(10 real changes made)
+
+. replace ypos = ypos - 0.22 if var == "dark"
+(10 real changes made)
+
+. foreach v in light dark {
+  2.     quietly summarize b if row == 1 & var == "`v'"
+  3.     local base_`v' = r(mean)
+  4. }
+
+. * Row labels as in Table ld_checks
+. local ylab `"0 "{bf:(0) Baseline}" -2 "(1) End in 2019" -3 "(2) Two-year aver
+> ages" -4 "(3) {it:b} from $Y0" -5 "(4) {it:b} from 2020" -6 "(5) Excl. Jakart
+> a" -7 "(6) Excl. mining" -8 "(7) Excl. outliers" -9 "(8) Median lights" -10 "
+> (9) Earlier lights data""'
+
+. minuslab -0.04 0.01 0.04 %4.2f
+
+. local xl `"`r(lab)'"'
+
+. twoway (rcap lo hi ypos if var == "GDP",   horizontal lcolor("$cGDP") lwidth(
+> medthin) msize(*0.6)) ///
+>        (scatter ypos b if var == "GDP",    msymbol(O) msize(*0.6) mcolor("$cG
+> DP")) ///
+>        (rcap lo hi ypos if var == "light", horizontal lcolor("$cLight") lwidt
+> h(medthin) msize(*0.6)) ///
+>        (scatter ypos b if var == "light",  msymbol(D) msize(*0.6) mcolor("$cL
+> ight")) ///
+>        (rcap lo hi ypos if var == "dark",  horizontal lcolor("$cDark") lwidth
+> (medthin) msize(*0.6)) ///
+>        (scatter ypos b if var == "dark",   msymbol(S) msize(*0.6) mcolor("$cD
+> ark")), ///
+>     xline(0, lcolor(gs8) lpattern(dash)) ///
+>     xline(`base_light', lcolor("$cLight%50") lpattern(shortdash)) xline(`base
+> _dark', lcolor("$cDark%50") lpattern(shortdash)) ///
+>     yline(-1, lcolor(gs13) lpattern(solid)) ///
+>     ylabel(`ylab', angle(0) labsize($fsTick) noticks nogrid) yscale(range(-10
+> .5 0.5)) ///
+>     xtitle("Convergence coefficient {&beta} (95% CI)", size($fsAxis)) ytitle(
+> "") ///
+>     xlabel(`xl', labsize($fsTick)) ///
+>     legend(order(2 "GDP" 4 "Light GDP" 6 "Dark GDP") position(6) rows(1) size
+> ($fsLab) region(lcolor(none))) ///
+>     xsize($FW) ysize(3.8) name(coefplot, replace)
+
+. gexport ld_coefplot
+file ../results/figs/ld_coefplot.png written in PNG format
+
+. restore
+
+. 
+. * (b) Appendix: baseline OLS (3), SDM (4) and the checks (9); groups separate
+> d by a gap
+. gen double ypos = -(row + cond(row > 3, 1, 0) + cond(row > 7, 1, 0))
+
+. replace ypos = ypos + 0.22 if var == "GDP"
+(16 real changes made)
+
+. replace ypos = ypos - 0.22 if var == "dark"
+(16 real changes made)
+
+. local ylab `"0 "{bf:Baseline OLS}" -1 "(1) Unconditional" -2 "(2) Province FE
+> " -3 "(3) Solow controls" -4 "{bf:Spatial Durbin (total effect)}" -5 "(1) Unc
+> onditional" -6 "(2) Province FE" -7 "(3) Solow controls" -8 "(4) Controls + p
+> rovince FE""'
+
+. local ylab `"`ylab' -9 "{bf:Checks (unconditional)}" -10 "(1) End in 2019" -1
+> 1 "(2) Two-year averages" -12 "(3) {it:b} from $Y0" -13 "(4) {it:b} from 2020
+> ""'
+
+. local ylab `"`ylab' -14 "(5) Excl. Jakarta" -15 "(6) Excl. mining" -16 "(7) E
+> xcl. outliers" -17 "(8) Median lights" -18 "(9) Earlier lights data""'
+
+. minuslab -0.06 0.02 0.06 %4.2f
+
+. local xl `"`r(lab)'"'
+
+. twoway (rcap lo hi ypos if var == "GDP",   horizontal lcolor("$cGDP") lwidth(
+> medthin) msize(*0.6)) ///
+>        (scatter ypos b if var == "GDP",    msymbol(O) msize(*0.6) mcolor("$cG
+> DP")) ///
+>        (rcap lo hi ypos if var == "light", horizontal lcolor("$cLight") lwidt
+> h(medthin) msize(*0.6)) ///
+>        (scatter ypos b if var == "light",  msymbol(D) msize(*0.6) mcolor("$cL
+> ight")) ///
+>        (rcap lo hi ypos if var == "dark",  horizontal lcolor("$cDark") lwidth
+> (medthin) msize(*0.6)) ///
+>        (scatter ypos b if var == "dark",   msymbol(S) msize(*0.6) mcolor("$cD
+> ark")), ///
+>     xline(0, lcolor(gs8) lpattern(dash)) ///
+>     ylabel(`ylab', angle(0) labsize($fsTick) noticks nogrid) yscale(range(-18
+> .6 0.4)) ///
+>     yline(-4 -9, lcolor(gs13) lpattern(solid)) ///
+>     xtitle("Convergence coefficient {&beta} (95% CI)", size($fsAxis)) ytitle(
+> "") ///
+>     xlabel(`xl', labsize($fsTick)) xscale(range(-0.065 0.065)) ///
+>     legend(order(2 "GDP" 4 "Light GDP" 6 "Dark GDP") position(6) rows(1) size
+> ($fsLab) region(lcolor(none))) ///
+>     xsize($FW) ysize(5.8) graphregion(margin(r=4)) name(coefplot_full, replac
+> e)
+
+. gexport ld_coefplot_full
+file ../results/figs/ld_coefplot_full.png written in PNG format
+
+. 
+. 
+. 
+. **=====================================================
+. ** 8. Key numbers for the text
+. **=====================================================
+. forvalues k = 0/$KMAX {
+  2.     di "Check `k' (`lab`k''): b " %5.3f ${ck`k'_b} "  N ${ck`k'_N}"
+  3.     forvalues s = 1/3 {
+  4.         di "   spec `s': GDP " %7.4f ${ck`k'_b_GDP_`s'} " (" %6.4f ${ck`k'
+> _se_GDP_`s'} ")  light " %7.4f ${ck`k'_b_light_`s'} ///
+>            " (" %6.4f ${ck`k'_se_light_`s'} ")  dark " %7.4f ${ck`k'_b_dark_`
+> s'} " (" %6.4f ${ck`k'_se_dark_`s'} ")"
+  5.     }
+  6.     di "   dVar GDP " %6.3f ${ck`k'_dv_GDP} " [" %4.0f ${ck`k'_pv_GDP} "%]
+>   light " %6.3f ${ck`k'_dv_light} ///
+>        " [" %4.0f ${ck`k'_pv_light} "%]  dark " %6.3f ${ck`k'_dv_dark} " [" %
+> 4.0f ${ck`k'_pv_dark} "%]"
+  7. }
+Check 0 (Baseline): b 0.792  N 118
+   spec 1: GDP -0.0024 (0.0028)  light -0.0230 (0.0039)  dark  0.0206 (0.0042)
+   spec 2: GDP -0.0045 (0.0021)  light -0.0280 (0.0040)  dark  0.0235 (0.0041)
+   spec 3: GDP -0.0041 (0.0030)  light -0.0179 (0.0052)  dark  0.0138 (0.0047)
+   dVar GDP -0.008 [  -2%]  light -0.060 [ -29%]  dark  0.104 [  33%]
+Check 1 (End in 2019): b 0.804  N 118
+   spec 1: GDP -0.0007 (0.0027)  light -0.0216 (0.0039)  dark  0.0209 (0.0042)
+   spec 2: GDP -0.0027 (0.0021)  light -0.0269 (0.0047)  dark  0.0242 (0.0048)
+   spec 3: GDP -0.0021 (0.0031)  light -0.0164 (0.0058)  dark  0.0143 (0.0052)
+   dVar GDP  0.003 [   1%]  light -0.060 [ -28%]  dark  0.080 [  26%]
+Check 2 (Two-year averages): b 0.792  N 118
+   spec 1: GDP -0.0016 (0.0024)  light -0.0262 (0.0038)  dark  0.0246 (0.0039)
+   spec 2: GDP -0.0037 (0.0021)  light -0.0306 (0.0043)  dark  0.0269 (0.0043)
+   spec 3: GDP -0.0039 (0.0028)  light -0.0204 (0.0052)  dark  0.0165 (0.0045)
+   dVar GDP -0.004 [  -1%]  light -0.068 [ -31%]  dark  0.101 [  34%]
+Check 3 (\(b\) from 2013): b 0.810  N 118
+   spec 1: GDP -0.0024 (0.0028)  light -0.0235 (0.0040)  dark  0.0211 (0.0043)
+   spec 2: GDP -0.0045 (0.0021)  light -0.0286 (0.0040)  dark  0.0242 (0.0041)
+   spec 3: GDP -0.0041 (0.0030)  light -0.0183 (0.0053)  dark  0.0142 (0.0048)
+   dVar GDP -0.008 [  -2%]  light -0.063 [ -29%]  dark  0.105 [  34%]
+Check 4 (\(b\) from 2020): b 0.681  N 118
+   spec 1: GDP -0.0024 (0.0028)  light -0.0198 (0.0033)  dark  0.0174 (0.0038)
+   spec 2: GDP -0.0045 (0.0021)  light -0.0241 (0.0034)  dark  0.0196 (0.0036)
+   spec 3: GDP -0.0041 (0.0030)  light -0.0154 (0.0044)  dark  0.0112 (0.0041)
+   dVar GDP -0.008 [  -2%]  light -0.045 [ -29%]  dark  0.095 [  30%]
+Check 5 (Excl. Jakarta): b 0.704  N 112
+   spec 1: GDP -0.0058 (0.0019)  light -0.0264 (0.0040)  dark  0.0205 (0.0038)
+   spec 2: GDP -0.0048 (0.0020)  light -0.0262 (0.0037)  dark  0.0214 (0.0038)
+   spec 3: GDP -0.0071 (0.0027)  light -0.0209 (0.0056)  dark  0.0138 (0.0046)
+   dVar GDP -0.022 [  -6%]  light -0.044 [ -27%]  dark  0.075 [  42%]
+Check 6 (Excl. mining): b 0.864  N 109
+   spec 1: GDP -0.0011 (0.0027)  light -0.0249 (0.0038)  dark  0.0238 (0.0031)
+   spec 2: GDP -0.0043 (0.0021)  light -0.0277 (0.0042)  dark  0.0234 (0.0042)
+   spec 3: GDP -0.0025 (0.0031)  light -0.0159 (0.0053)  dark  0.0134 (0.0042)
+   dVar GDP -0.001 [  -0%]  light -0.062 [ -26%]  dark  0.120 [  48%]
+Check 7 (Excl. outliers): b 0.810  N 112
+   spec 1: GDP -0.0031 (0.0018)  light -0.0275 (0.0035)  dark  0.0245 (0.0035)
+   spec 2: GDP -0.0045 (0.0019)  light -0.0292 (0.0042)  dark  0.0246 (0.0042)
+   spec 3: GDP -0.0052 (0.0024)  light -0.0199 (0.0043)  dark  0.0147 (0.0036)
+   dVar GDP -0.014 [  -3%]  light -0.059 [ -28%]  dark  0.109 [  50%]
+Check 8 (Median lights): b 0.795  N 118
+   spec 1: GDP -0.0024 (0.0028)  light -0.0238 (0.0037)  dark  0.0214 (0.0039)
+   spec 2: GDP -0.0045 (0.0021)  light -0.0282 (0.0040)  dark  0.0237 (0.0041)
+   spec 3: GDP -0.0041 (0.0030)  light -0.0185 (0.0050)  dark  0.0144 (0.0044)
+   dVar GDP -0.008 [  -2%]  light -0.066 [ -31%]  dark  0.105 [  34%]
+Check 9 (Earlier lights data): b 0.762  N 118
+   spec 1: GDP -0.0024 (0.0028)  light -0.0328 (0.0053)  dark  0.0304 (0.0059)
+   spec 2: GDP -0.0045 (0.0021)  light -0.0291 (0.0064)  dark  0.0247 (0.0060)
+   spec 3: GDP -0.0041 (0.0030)  light -0.0242 (0.0064)  dark  0.0201 (0.0060)
+   dVar GDP -0.008 [  -2%]  light -0.151 [ -53%]  dark  0.090 [  30%]
+
+. 
+. 
+. 
+. ** 99. Close log file
+. log close
+      name:  <unnamed>
+       log:  <root>/code90-light_dar
+> k_decomposition/light_dark_checks.txt
+  log type:  text
+ closed on:   6 Dec 2026, 16:15:52
+-------------------------------------------------------------------------------

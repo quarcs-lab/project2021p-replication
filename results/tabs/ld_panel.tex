@@ -1,0 +1,32 @@
+\centering
+\begin{threeparttable}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l *{3}{S[table-format=-2.3, table-space-text-post=\sym{***}]}}
+\toprule
+ & {GDP} & {Light} & {Dark} \\
+ & {(1)} & {(2)} & {(3)} \\
+\midrule
+\multicolumn{4}{l}{\textit{A. District and window fixed effects}} \\
+(1) Pooled \(b=0.792\) & -0.353\sym{***} & -0.355\sym{***} & 0.001 \\
+ & (0.029) & (0.099) & (0.098) \\[2pt]
+(2) Within-district \(b=0.112\) & -0.353\sym{***} & -0.050\sym{***} & -0.303\sym{***} \\
+ & (0.029) & (0.014) & (0.030) \\[2pt]
+\addlinespace
+\multicolumn{4}{l}{\textit{B. Anderson--Hsiao (2SLS in first differences)}} \\
+(3) Pooled \(b=0.792\) & -7.879 & -10.827 & 2.948 \\
+ & (81.400) & (113.971) & (33.015) \\[2pt]
+(4) Within-district \(b=0.112\) & -7.879 & -1.534 & -6.345 \\
+ & (81.400) & (16.147) & (65.284) \\[2pt]
+\addlinespace
+\multicolumn{4}{l}{\textit{C. Spatial Durbin model with fixed effects (total effect)}} \\
+(5) Pooled \(b=0.792\) & -0.339\sym{***} & 0.337 & -0.563\sym{**} \\
+ & (0.081) & (0.323) & (0.276) \\[2pt]
+(6) Within-district \(b=0.112\) & -0.339\sym{***} & 0.048 & -0.361\sym{***} \\
+ & (0.081) & (0.046) & (0.077) \\[2pt]
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item \textit{Note}: The panel has two three-year windows, 2014--2017 and 2017--2020 (\(T=3\)), and 118 districts. The dependent variables are the average annual growth over each window of log GDP per worker (GDP), light GDP (Light) and dark GDP (Dark). The regressor is log GDP per worker at the start of the window, and the Solow controls are also measured at the start of the window. Each cell reports \(\beta\), with its standard error in parentheses. Odd rows split GDP with the pooled elasticity (Table~\ref{tab:ld_elasticity}). Even rows use the elasticity estimated on the 2014, 2017 and 2020 levels with district and year fixed effects, which is 0.112 (standard error 0.027, within \(R^{2}\) 0.140). Panel A uses 236 observations, with standard errors clustered by district. Panel B uses first differences between the windows, and the change in initial log GDP per worker is instrumented with its 2014 level (2SLS, robust standard errors; first-stage \(F = 0.01\)). In A and B, \(\beta_{\text{GDP}} = \beta_{\text{Light}} + \beta_{\text{Dark}}\). Panel C reports a spatial Durbin model (maximum likelihood, district and window fixed effects by direct demeaning) with spatial lags of growth, the initial level and the controls. Its \(\beta\) is the total effect as reported by xsmle, that is, the mean of 999 simulated draws; the plug-in estimate differs slightly. The simulated standard errors are clustered by district. The estimates of \(\rho\) are as follows: row (5), GDP 0.21, light 0.36, dark 0.25; row (6), light 0.36, dark 0.12. Row (5) is also re-estimated with the Lee--Yu transformation, for which xsmle keeps only the district fixed effects: GDP \(-0.281\) (0.033), light \(-0.184\) (0.074), dark \(-0.094\) (0.070). \(W\) is the row-standardized queen contiguity of Thiessen polygons. \sym{***} \(p<0.01\), \sym{**} \(p<0.05\), \sym{*} \(p<0.1\).
+\end{tablenotes}
+\end{threeparttable}

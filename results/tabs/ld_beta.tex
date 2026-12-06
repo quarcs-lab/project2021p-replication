@@ -1,0 +1,28 @@
+\centering
+\begin{threeparttable}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l *{6}{S[table-format=-1.3, table-space-text-post=\sym{***}]}}
+\toprule
+ & \multicolumn{3}{c}{Across Java} & \multicolumn{3}{c}{Within provinces} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & {GDP} & {Light} & {Dark} & {GDP} & {Light} & {Dark} \\
+ & {(1)} & {(2)} & {(3)} & {(4)} & {(5)} & {(6)} \\
+\midrule
+$\beta$ & -0.002 & -0.023\sym{***} & 0.021\sym{***} & -0.004\sym{**} & -0.028\sym{***} & 0.024\sym{***} \\
+ & (0.003) & (0.004) & (0.004) & (0.002) & (0.004) & (0.004) \\
+\addlinespace
+Speed (\% per year) & {$0.24$} & {$2.51$} & {$-1.93$} & {$0.45$} & {$3.12$} & {$-2.18$} \\
+ & {(0.29)} & {(0.46)} & {(0.37)} & {(0.22)} & {(0.49)} & {(0.35)} \\
+\addlinespace
+Half-life (years) & {n.s.} & {28} & {n.a.} & {153} & {22} & {n.a.} \\
+\midrule
+Province FE & {No} & {No} & {No} & {Yes} & {Yes} & {Yes} \\
+R$^{2}$ & 0.016 & 0.217 & 0.200 & 0.150 & 0.363 & 0.299 \\
+Observations & {118} & {118} & {118} & {118} & {118} & {118} \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item \textit{Note}: Light GDP \(= b \times\) log NTL per worker, with \(b = 0.792\) from Table~\ref{tab:ld_elasticity}, and dark GDP \(=\) log GDP per worker \(-\) light GDP. The dependent variable is the average annual growth over 2013--2020 of log GDP per worker (GDP), light GDP (Light) or dark GDP (Dark), in log points per year. The regressor is log GDP per worker in 2013. Because the regressor is the same, \(\beta_{\text{GDP}} = \beta_{\text{Light}} + \beta_{\text{Dark}}\). The speed of convergence is \(\lambda = -\ln(1+7\beta)/7\), and negative values indicate divergence. The half-life is \(\ln 2/\lambda\); it is n.a. under divergence and n.s. when \(\beta\) is not significant at the 10 percent level. Heteroskedasticity-robust standard errors are in parentheses (delta method for the speed). \sym{***} \(p<0.01\), \sym{**} \(p<0.05\), \sym{*} \(p<0.1\).
+\end{tablenotes}
+\end{threeparttable}

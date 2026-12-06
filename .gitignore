@@ -1,0 +1,6 @@
+.DS_Store
+# Stata batch-mode log of run_all.do
+run_all.log
+# Python environment
+.venv-gee/
+__pycache__/

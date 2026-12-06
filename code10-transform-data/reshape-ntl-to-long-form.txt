@@ -1,0 +1,267 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  <root>/code10-transform
+> -data/reshape-ntl-to-long-form.txt
+  log type:  text
+ opened on:   6 Dec 2026, 11:36:09
+
+. 
+. ** 3. Install modules
+. *ssc install estout, replace all
+. *ssc install outreg2, replace all
+. *ssc install reghdfe, replace all * INFO: http://scorreia.com/software/reghdf
+> e/
+. *net install gr0009_1, from (http://www.stata-journal.com/software/sj10-1) re
+> place all
+. *net install tsg_schemes, from("https://raw.githubusercontent.com/asjadnaqvi/
+> Stata-schemes/main/schemes/") replace all
+. *set scheme white_tableau, permanently
+. *set scheme gg_tableau, permanently
+. 
+. 
+. ** 4. Import data
+. ** Baseline (since 2026-12-04): EOG Annual VNL V2.1, average_masked band, 201
+> 3-2020, extracted in
+. ** Google Earth Engine by extract_viirs_gee.py (product, bands and polygons i
+> n the sidecar .json).
+. ** Earth Engine has no V2.1 image for 2012, so NTL is missing in 2012 and the
+>  analysis starts in 2013.
+. ** Robustness: NTL_med (median_masked band, same extraction) and NTL_old (the
+>  earlier, undocumented
+. ** extraction in 20220317_java118-viirs.csv, 2012-2020; Ciamis there excludes
+>  Pangandaran).
+. 
+. * (a) New extraction, both bands
+. import delimited "../data/rawData/20261204_java118-vnl21.csv", case(preserve)
+>  stringcols(1) clear
+(10 vars, 1,888 obs)
+
+. destring districtID, replace
+districtID: all characters numeric; replaced as int
+
+. keep districtID district year band sum area_km2
+
+. replace band = cond(band == "average_masked", "avg", "med")
+(1,888 real changes made)
+
+. reshape wide sum, i(districtID year) j(band) string
+(j = avg med)
+
+Data                               Long   ->   Wide
+-----------------------------------------------------------------------------
+Number of observations            1,888   ->   944         
+Number of variables                   6   ->   6           
+j variable (2 values)              band   ->   (dropped)
+xij variables:
+                                    sum   ->   sumavg summed
+-----------------------------------------------------------------------------
+
+. rename sumavg NTL
+
+. rename summed NTL_med
+
+. tempfile vnl21
+
+. save `vnl21'
+file /var/folders/tq/t98kb27n6djgrh085g476yhc0000gn/T//St75989.000001 saved
+    as .dta format
+
+. 
+. * (b) Earlier extraction (wide, 2012-2020)
+. import delimited "../data/rawData/20220317_java118-viirs.csv", case(preserve)
+>  clear
+(47 vars, 118 obs)
+
+. keep viirs2012sum-viirs2020sum districtID
+
+. reshape long viirs@sum, i(districtID) j(year)
+(j = 2012 2013 2014 2015 2016 2017 2018 2019 2020)
+
+Data                               Wide   ->   Long
+-----------------------------------------------------------------------------
+Number of observations              118   ->   1,062       
+Number of variables                  10   ->   3           
+j variable (9 values)                     ->   year
+xij variables:
+viirs2012sum viirs2013sum ... viirs2020sum->   viirssum
+-----------------------------------------------------------------------------
+
+. rename viirssum NTL_old
+
+. 
+. * (c) Combine: 118 districts x 2012-2020
+. merge 1:1 districtID year using `vnl21'
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                           118
+        from master                       118  (_merge==1)
+        from using                          0  (_merge==2)
+
+    Matched                               944  (_merge==3)
+    -----------------------------------------
+
+. assert _merge == 3 if year >= 2013
+
+. assert _merge == 1 if year == 2012
+
+. drop _merge
+
+. bysort districtID (year): replace district = district[_N] if district == ""
+(118 real changes made)
+
+. bysort districtID (year): replace area_km2 = area_km2[_N] if missing(area_km2
+> )
+(118 real changes made)
+
+. order districtID district year NTL NTL_med NTL_old
+
+. sort districtID year
+
+. sum
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+  districtID |      1,062    3386.958    143.6127       3101       3674
+    district |          0
+        year |      1,062        2016    2.583205       2012       2020
+         NTL |        944    8140.853    8208.355   39.69225   51044.11
+     NTL_med |        944    7940.785     8041.61   40.64247   49841.23
+-------------+---------------------------------------------------------
+     NTL_old |      1,062    6515.079    7030.391   19.92233   49588.24
+    area_km2 |      1,062    1212.665    1011.272   10.67389   4355.263
+
+. 
+. ** Compute long-run trend of ntl (baseline series, 2013-2020)
+. gen ln_NTL = ln(NTL)
+(118 missing values generated)
+
+. preserve
+
+.     keep if year >= 2013
+(118 observations deleted)
+
+.     xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2013 to 2020
+         Delta: 1 unit
+
+.     pfilter ln_NTL, method(hp) trend(trend_ln_NTL) smooth(400)
+
+.     keep districtID year trend_ln_NTL
+
+.     tempfile trend
+
+.     save `trend'
+file /var/folders/tq/t98kb27n6djgrh085g476yhc0000gn/T//St75989.000003 saved
+    as .dta format
+
+. restore
+
+. merge 1:1 districtID year using `trend', nogenerate
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                           118
+        from master                       118  
+        from using                          0  
+
+    Matched                               944  
+    -----------------------------------------
+
+. gen trend_NTL = exp(trend_ln_NTL)
+(118 missing values generated)
+
+. order trend_NTL, after(NTL)
+
+. xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2012 to 2020
+         Delta: 1 unit
+
+. 
+. ** Add labels explaining how the variables were constructed
+. label variable districtID "District ID (Useful for merging with the map file)
+> "
+
+. label variable NTL "Sum of lights, VIIRS VNL V2.1 average_masked (nW/cm2/sr),
+>  2013-2020"
+
+. label variable NTL_med "Sum of lights, VIIRS VNL V2.1 median_masked (nW/cm2/s
+> r), 2013-2020"
+
+. label variable NTL_old "Sum of lights, earlier extraction (20220317_java118-v
+> iirs.csv), 2012-2020"
+
+. label variable ln_NTL "Natural log of sum of lights"
+
+. label variable trend_ln_NTL "Long-run trend of log NTL; using HP filter 400"
+
+. label variable trend_NTL "Trend of NTL"
+
+. label variable area_km2 "Area of the district polygon (km2, EPSG:23830; Ciami
+> s with Pangandaran)"
+
+. 
+. ** X. Save dataset
+. describe
+
+Contains data
+ Observations:         1,062                  
+    Variables:            10                  
+-------------------------------------------------------------------------------
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+districtID      int     %8.0g                 District ID (Useful for merging
+                                                with the map file)
+district        str26   %26s                  
+year            int     %10.0g                
+NTL             float   %9.0g                 Sum of lights, VIIRS VNL V2.1
+                                                average_masked (nW/cm2/sr),
+                                                2013-2020
+trend_NTL       float   %9.0g                 Trend of NTL
+NTL_med         float   %9.0g                 Sum of lights, VIIRS VNL V2.1
+                                                median_masked (nW/cm2/sr),
+                                                2013-2020
+NTL_old         float   %9.0g                 Sum of lights, earlier extraction
+                                                (20220317_java118-viirs.csv),
+                                                2012-2020
+area_km2        float   %9.0g                 Area of the district polygon
+                                                (km2, EPSG:23830; Ciamis with
+                                                Pangandaran)
+ln_NTL          float   %9.0g                 Natural log of sum of lights
+trend_ln_NTL    float   %10.0g                Long-run trend of log NTL; using
+                                                HP filter 400
+-------------------------------------------------------------------------------
+Sorted by: districtID  year
+     Note: Dataset has changed since last saved.
+
+. sum NTL NTL_med NTL_old ln_NTL trend_ln_NTL trend_NTL area_km2
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         NTL |        944    8140.853    8208.355   39.69225   51044.11
+     NTL_med |        944    7940.785     8041.61   40.64247   49841.23
+     NTL_old |      1,062    6515.079    7030.391   19.92233   49588.24
+      ln_NTL |        944    8.552672    1.022247   3.681156   10.84045
+trend_ln_NTL |        944    8.552672    1.018073   3.847368   10.81475
+-------------+---------------------------------------------------------
+   trend_NTL |        944    8110.191     8144.36   46.86954   49749.01
+    area_km2 |      1,062    1212.665    1011.272   10.67389   4355.263
+
+. 
+. save "../data/dta_files/java_ntl.dta", replace
+file ../data/dta_files/java_ntl.dta saved
+
+. 
+. ** 99. Close log file
+. log close
+      name:  <unnamed>
+       log:  <root>/code10-transform
+> -data/reshape-ntl-to-long-form.txt
+  log type:  text
+ closed on:   6 Dec 2026, 11:36:10
+-------------------------------------------------------------------------------

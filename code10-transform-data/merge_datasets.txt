@@ -1,0 +1,1551 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  <root>/code10-transform
+> -data/merge_datasets.txt
+  log type:  text
+ opened on:   6 Dec 2026, 11:36:10
+
+. 
+.     ** 3. Install modules
+.     *ssc install estout, replace all
+.     *ssc install outreg2, replace all
+.     *ssc install reghdfe, replace all * INFO: http://scorreia.com/software/re
+> ghdfe/
+.     *net install gr0009_1, from (http://www.stata-journal.com/software/sj10-1
+> ) replace all
+.     *net install tsg_schemes, from("https://raw.githubusercontent.com/asjadna
+> qvi/Stata-schemes/main/schemes/") replace all
+.     *set scheme white_tableau, permanently
+.     *set scheme gg_tableau, permanently
+. 
+. 
+.     ** 4. Import data
+.     use "../data/dta_files/java_OLD.dta", clear
+
+.     describe
+
+Contains data from ../data/dta_files/java_OLD.dta
+ Observations:         1,062                  
+    Variables:            10                  17 Mar 2022 01:22
+-------------------------------------------------------------------------------
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+districtID      int     %8.0g                 BPS Code
+year            int     %8.0g                 Year
+area            float   %9.0g                 Area
+sat             float   %9.0g               * VIIRS night-time lights
+lfnog           float   %12.0g              * Number of labour force w/o mining
+                                                sector
+n               float   %9.0g               * Growth of labour force
+ngr             float   %9.0g               * Adjusted growth of labour force
+ynog            float   %9.0g               * Constant GDP w/o mining sector
+ypc             float   %9.0g               * GDP per capita
+ynogpc          float   %9.0g               * GDP per capita w/o mining sector
+                                            * indicated variables have notes
+-------------------------------------------------------------------------------
+Sorted by: districtID  year
+
+.     summarize
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+  districtID |      1,062    3386.958    143.6127       3101       3674
+        year |      1,062        2016    2.583205       2012       2020
+        area |      1,062    1131.602    952.6557   10.42019   4259.648
+         sat |      1,062    6989.476    7434.962   22.42724   49123.87
+       lfnog |      1,062    612591.3      389731       8823    2764951
+-------------+---------------------------------------------------------
+           n |      1,062      .01439    .0705611  -.8583749   .5606953
+         ngr |      1,062      .06439    .0705611  -.8083749   .6106953
+        ynog |      1,062    46081.05    72211.93   743.9802   452820.4
+         ypc |      1,062    .0760417    .1031559   .0143183   .9773545
+      ynogpc |      1,062    .0726939    .1005983   .0028959   1.021999
+
+. 
+.     ** Rename and add labels
+.     label variable lfnog "Number of labour force (excluding the mining sector
+> )"
+
+.     label variable n "Growth of labour force (including the mining sector)"
+
+.     label variable ngr "Adjusted growth of labour force (including the mining
+>  sector)"
+
+.     label variable ynog "Constant total GDP (excluding the mining sector) bas
+> e 2010"
+
+.     label variable ypc "GDP per worker (including the mining sector)"
+
+.     rename ypc ypw
+
+.     label variable ynogpc "GDP per worker (excluding the mining sector)"
+
+.     rename ynogpc ynogpw
+
+.     label variable area "Area in km2"
+
+. 
+.     ** Add simple ids for regions and set panel data
+.     sort districtID year
+
+.     egen id = group(districtID)
+
+.     order id, first
+
+.     xtset id year
+
+Panel variable: id (strongly balanced)
+ Time variable: year, 2012 to 2020
+         Delta: 1 unit
+
+. 
+.     ** Drop unnecessary variables
+.     drop sat 
+
+. 
+. 
+.     ** Standardize variable names
+.     gen GDP = ynog 
+
+.     label variable GDP "Real total GDP (exluding mining sector)"
+
+. 
+.     ** Compute long-run trend of total GDP (excluding mining sector)
+.     gen ln_GDP = ln(GDP)
+
+.     pfilter ln_GDP, method(hp) trend(trend_ln_GDP) smooth(400)
+
+.     gen trend_GDP = exp(trend_ln_GDP)
+
+.     order trend_GDP, after(GDP)
+
+. 
+.     label variable trend_ln_GDP "Long-run trend of log GDP; using HP filter 4
+> 00 (excluding mining)"
+
+.     label variable ln_GDP "Log of GDP (excluding mining)"
+
+.     label variable trend_GDP "Trend of GDP (HP400) (excluding mining)"
+
+.     sum GDP trend_GDP ln_GDP trend_ln_GDP
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         GDP |      1,062    46081.05    72211.93   743.9802   452820.4
+   trend_GDP |      1,062    46060.38    72197.68   743.8542   468083.6
+      ln_GDP |      1,062    10.08996    1.054851   6.612014   13.02325
+trend_ln_GDP |      1,062    10.08996    1.052745   6.611845    13.0564
+
+.     des GDP trend_GDP ln_GDP trend_ln_GDP
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+GDP             float   %9.0g                 Real total GDP (exluding mining
+                                                sector)
+trend_GDP       float   %9.0g                 Trend of GDP (HP400) (excluding
+                                                mining)
+ln_GDP          float   %9.0g                 Log of GDP (excluding mining)
+trend_ln_GDP    float   %10.0g                Long-run trend of log GDP; using
+                                                HP filter 400 (excluding
+                                                mining)
+
+.     *tsline ln_GDP trend_ln_GDP if id == 1
+. 
+. 
+.     ** Merge with NTL viirs ---> OK
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_ntl.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     label variable trend_NTL "Trend of NTL (HP400)"
+
+.     sum NTL trend_NTL ln_NTL trend_ln_NTL
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         NTL |        944    8140.853    8208.355   39.69225   51044.11
+   trend_NTL |        944    8110.191     8144.36   46.86954   49749.01
+      ln_NTL |        944    8.552672    1.022247   3.681156   10.84045
+trend_ln_NTL |        944    8.552672    1.018073   3.847368   10.81475
+
+.     des NTL trend_NTL ln_NTL trend_ln_NTL
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+NTL             float   %9.0g                 Sum of lights, VIIRS VNL V2.1
+                                                average_masked (nW/cm2/sr),
+                                                2013-2020
+trend_NTL       float   %9.0g                 Trend of NTL (HP400)
+ln_NTL          float   %9.0g                 Natural log of sum of lights
+trend_ln_NTL    float   %10.0g                Long-run trend of log NTL; using
+                                                HP filter 400
+
+. 
+.     ** Merge with total GDP including mining  ---> CONFI
+> RMATION IS NEEDED!!!!
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_y.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                           118
+        from master                         0  (_merge==1)
+        from using                        118  (_merge==2)
+
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     rename y GDP2
+
+.     label variable GDP2 "Total real GDP (including mining)"
+
+. 
+.     ** CORRECTION OF KOTA MALANG GDP 2013 (2026-12-06) ----------------------
+> ------------------
+.     ** java_y.dta repeats the 2017 value (46,824.75) in 2013. BPS gives 37,54
+> 1.66 billion Rp
+.     ** (37,541,663.90 million Rp) at constant 2010 prices for 2013; its 2012,
+>  2014 and 2017 values
+.     ** (35,355.74; 39,724.70; 46,824.75) match java_y.dta exactly.
+.     ** Source: BPS Kota Malang, "Produk Domestik Regional Bruto Atas Dasar Ha
+> rga Konstan 2010 Menurut
+.     ** Lapangan Usaha di Kota Malang", https://malangkota.bps.go.id/id/statis
+> tics-table/3/
+.     ** VWtsTFNuRlpabk16TWxKaVNXcE1PRXhKT0RJclFUMDkjMyMzNTcz (year 2013; acces
+> sed 2026-12-06).
+.     assert abs(GDP2 - 46824.75) < 0.01 if districtID == 3573 & year == 2013
+
+.     replace GDP2 = 37541.6639 if districtID == 3573 & year == 2013
+(1 real change made)
+
+.     ** ----------------------------------------------------------------------
+> ------------------
+.     drop if year == 2011
+(118 observations deleted)
+
+.     sum GDP2
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+
+.     des GDP2
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+GDP2            float   %9.0g                 Total real GDP (including mining)
+
+. 
+.         ** Compute long-run trend of total GDP2 (including mining sector)
+.         gen ln_GDP2 = ln(GDP2)
+
+.         pfilter ln_GDP2, method(hp) trend(trend_ln_GDP2) smooth(400)
+
+.         gen trend_GDP2 = exp(trend_ln_GDP2)
+
+.         order trend_GDP2, after(GDP2)
+
+. 
+.         label variable trend_ln_GDP2 "Long-run trend of log GDP2; using HP fi
+> lter 400 (including mining)"
+
+.         label variable ln_GDP2 "Log of GDP2 (including mining)"
+
+.         label variable trend_GDP2 "Trend of GDP2 (HP400) (including mining)"
+
+.         sum GDP2 trend_GDP2 ln_GDP2 trend_ln_GDP2
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+  trend_GDP2 |      1,062    47127.97    72181.21   2266.443   468083.6
+     ln_GDP2 |      1,062    10.14093    1.016767   7.719041   13.02325
+trend_ln_G~2 |      1,062    10.14093    1.016518   7.725967    13.0564
+
+.         des GDP2 trend_GDP2 ln_GDP2 trend_ln_GDP2
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+GDP2            float   %9.0g                 Total real GDP (including mining)
+trend_GDP2      float   %9.0g                 Trend of GDP2 (HP400) (including
+                                                mining)
+ln_GDP2         float   %9.0g                 Log of GDP2 (including mining)
+trend_ln_GDP2   float   %10.0g                Long-run trend of log GDP2; using
+                                                HP filter 400 (including
+                                                mining)
+
+.         *tsline ln_GDP2 trend_ln_GDP2 if id == 1
+. 
+. 
+.     ** Merge with Investment (including Mining)
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_inv.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                           118
+        from master                         0  (_merge==1)
+        from using                        118  (_merge==2)
+
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     drop if year == 2011
+(118 observations deleted)
+
+. 
+.         **  Compute investment share and its long-run trends
+.             des GDP2 inv
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+GDP2            float   %9.0g                 Total real GDP (including mining)
+inv             float   %9.0g                 Real GFCF (bil. Rp). Source: BPS
+
+.             sum GDP2 inv
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+         inv |      1,062    16051.14    39646.49   193.9664   873682.6
+
+.             gen invSh = inv/GDP2
+
+.             label variable invSh "Investment share (including mining)" 
+
+.             sum GDP2 inv invS
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+         inv |      1,062    16051.14    39646.49   193.9664   873682.6
+       invSh |      1,062    .3037381    .9477584   .0221878   30.96386
+
+. 
+.          ** The invS in 3517 (Jombang in 2019) is implausible 30.96, transcri
+> ption typo. It should be 0.3096
+.             sort districtID year
+
+.             list district_name districtID year GDP2 inv invSh if districtID =
+> = 3517
+
+      +-------------------------------------------------------------+
+      | distri~e   distri~D   year       GDP2        inv      invSh |
+      |-------------------------------------------------------------|
+ 793. |  JOMBANG       3517   2012   19514.85   5913.071   .3030037 |
+ 794. |  JOMBANG       3517   2013    20672.3   6317.317   .3055933 |
+ 795. |  JOMBANG       3517   2014   21793.19   6594.557   .3025972 |
+ 796. |  JOMBANG       3517   2015   22960.25   6918.288   .3013159 |
+ 797. |  JOMBANG       3517   2016   24199.07   7357.119   .3040249 |
+      |-------------------------------------------------------------|
+ 798. |  JOMBANG       3517   2017      25497   7840.019   .3074879 |
+ 799. |  JOMBANG       3517   2018    26846.1   8315.741    .309756 |
+ 800. |  JOMBANG       3517   2019    28216.2   873682.6   30.96386 |
+ 801. |  JOMBANG       3517   2020    27657.5       8319   .3007864 |
+      +-------------------------------------------------------------+
+
+.             list district_name districtID year GDP2 inv invSh if districtID =
+> = 3517 & year == 2019
+
+      +------------------------------------------------------------+
+      | distri~e   distri~D   year      GDP2        inv      invSh |
+      |------------------------------------------------------------|
+ 800. |  JOMBANG       3517   2019   28216.2   873682.6   30.96386 |
+      +------------------------------------------------------------+
+
+.             drop invSh
+
+.             replace inv = 8736.8256 if districtID == 3517 & year == 2019
+(1 real change made)
+
+.             gen invSh = inv/GDP2
+
+.             label variable invSh "Investment share (0 < invSh < 1), (includin
+> g mining)" 
+
+.             sum GDP2 inv invS
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+         inv |      1,062    15236.69    29630.84   193.9664     207710
+       invSh |      1,062    .2748735    .1068389   .0221878   .6885605
+
+.             list district_name districtID year GDP2 inv invSh if districtID =
+> = 3517 & year == 2019
+
+      +------------------------------------------------------------+
+      | distri~e   distri~D   year      GDP2        inv      invSh |
+      |------------------------------------------------------------|
+ 800. |  JOMBANG       3517   2019   28216.2   8736.825   .3096386 |
+      +------------------------------------------------------------+
+
+. 
+.             sum GDP2 inv invSh
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+         inv |      1,062    15236.69    29630.84   193.9664     207710
+       invSh |      1,062    .2748735    .1068389   .0221878   .6885605
+
+.             des GDP2 inv invSh
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+GDP2            float   %9.0g                 Total real GDP (including mining)
+inv             float   %9.0g                 Real GFCF (bil. Rp). Source: BPS
+invSh           float   %9.0g                 Investment share (0 < invSh < 1),
+                                                (including mining)
+
+.             * tsline invSh  if id == 1
+. 
+.         ** Compute long-run trend of investment
+.             sort districtID year
+
+.             xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2012 to 2020
+         Delta: 1 unit
+
+.             gen ln_invSh = ln(invSh)
+
+.             pfilter ln_invSh, method(hp) trend(trend_ln_invSh) smooth(400)
+
+.             gen trend_invSh = exp(trend_ln_invSh)
+
+.             order trend_invSh, after(invSh)
+
+. 
+.             label variable trend_ln_invSh "Long-run trend of investment share
+> ; using HP filter 400 (including mining)"
+
+.             label variable ln_invSh "Log of investment share (including minin
+> g)"
+
+.             label variable trend_invSh "Trend of investment share (HP400) (in
+> cluding mining)"
+
+.             sum invSh trend_invSh ln_invSh trend_ln_invSh
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+       invSh |      1,062    .2748735    .1068389   .0221878   .6885605
+ trend_invSh |      1,062    .2741487    .1059607   .0438554   .6961346
+    ln_invSh |      1,062   -1.373129    .4310259  -3.808215  -.3731521
+trend_ln_i~h |      1,062   -1.373129    .4193761  -3.126858  -.3622123
+
+.             des invSh trend_invSh ln_invSh trend_ln_invSh
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+invSh           float   %9.0g                 Investment share (0 < invSh < 1),
+                                                (including mining)
+trend_invSh     float   %9.0g                 Trend of investment share (HP400)
+                                                (including mining)
+ln_invSh        float   %9.0g                 Log of investment share
+                                                (including mining)
+trend_ln_invSh  float   %10.0g                Long-run trend of investment
+                                                share; using HP filter 400
+                                                (including mining)
+
+.             *  tsline invSh trend_invSh if id == 1
+.         
+.         ** For the Solow model: Compute log of investment share
+.             *gen ln_invSh = ln(invSh)  // Already created
+.             gen ln_trend_invSh = ln(trend_invSh)
+
+.             order ln_trend_invSh, after(ln_invSh)
+
+.             label variable ln_trend_invSh "Log of trend investment share (inc
+> luding mining)" 
+
+. 
+. 
+. 
+.     ** Merge with labor force data that includes mining 
+> --> OK
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_lf.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                           118
+        from master                         0  (_merge==1)
+        from using                        118  (_merge==2)
+
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     label variable lf  "Number of people in the Labour Force. (including mini
+> ng) Source: BPS"
+
+. 
+.     ** CORRECTION OF THE 2020 LABOUR FORCE (2026-12-04) ---------------------
+> --------------------
+.     ** The 2020 values in java_lf.dta for two districts in DI Yogyakarta are 
+> the URBAN-only labour force
+.     ** (Kulon Progo 74,629; Gunung Kidul 63,405). Replace them with the urban
+>  + rural totals.
+.     ** Source: BPS Provinsi DI Yogyakarta, "Keadaan Angkatan Kerja D.I. Yogya
+> karta Agustus 2020"
+.     ** (Sakernas August 2020), table of population aged 15+ by type of activi
+> ty and regency, total
+.     ** (urban + rural); the urban-only values are in the companion table for 
+> urban areas. Also in the
+.     ** BPS DIY table "Jumlah Angkatan Kerja Menurut Kabupaten/Kota di Provins
+> i DI Yogyakarta (Jiwa)".
+.     ** (The 2018 values in java_lf.dta match the same BPS table exactly.)
+.     ** Note: Temanggung (3323) also falls in 2020 (454,987 -> 357,156), but 3
+> 57,156 is the official BPS
+.     ** figure (Keadaan Angkatan Kerja Provinsi Jawa Tengah Agustus 2020: 343,
+> 400 employed + 13,756
+.     ** unemployed), so it is kept.
+.     replace lf = 269426 if districtID == 3401 & year == 2020
+(1 real change made)
+
+.     replace lf = 398035 if districtID == 3403 & year == 2020
+(1 real change made)
+
+.     list districtID year lf if inlist(districtID, 3401, 3403) & year >= 2018,
+>  clean noobs
+
+    distri~D   year       lf  
+        3401   2018   252966  
+        3401   2019   256474  
+        3401   2020   269426  
+        3403   2018   446487  
+        3403   2019   447696  
+        3403   2020   398035  
+
+.     ** ----------------------------------------------------------------------
+> ------------------
+. 
+.     ** CORRECTION OF THE 2016 IMPUTATION (2026-12-04) -----------------------
+> -------------------
+.     ** BPS did not publish district-level labour-force estimates for 2016 (th
+> e August 2016 Sakernas
+.     ** sample was too small for district estimates), so 2016 is imputed in ja
+> va_lf.dta as the mean
+.     ** of 2015 and 2017. For 113 districts the imputed value equals that mean
+> ; for five districts it
+.     ** is about 1.5 times the mean (a +41% to +51% jump in 2016, reversed in 
+> 2017):
+.     **   Kepulauan Seribu (3101), Bangkalan (3526), Sampang (3527), Pamekasan
+>  (3528), Sumenep (3529).
+.     ** Apply the same rule to these five, so that 2016 = mean(2015, 2017) for
+>  every district.
+.     sort districtID year
+
+.     by districtID (year): assert year[_n-1] == 2015 & year[_n+1] == 2017 if y
+> ear == 2016
+
+.     by districtID (year): replace lf = (lf[_n-1] + lf[_n+1]) / 2 if year == 2
+> 016 & inlist(districtID, 3101, 3526, 3527, 3528, 3529)
+(5 real changes made)
+
+.     by districtID (year): assert abs(lf / ((lf[_n-1] + lf[_n+1]) / 2) - 1) < 
+> 1e-5 if year == 2016
+
+.     ** ----------------------------------------------------------------------
+> ------------------
+. 
+.     ** NOTE ON THE 2013 LABOUR FORCE (checked 2026-12-06; no change) --------
+> ----------------------
+.     ** BPS published the August 2013 Sakernas with two weightings: the origin
+> al one (population from
+.     ** the 2010 census projected to August 2013) and a later backcast to the 
+> 2010-2035 population
+.     ** projection, which is the basis of 2014-2020. The 2013 values in java_l
+> f.dta are compared with:
+.     **   DI Yogyakarta: equal to "Keadaan Angkatan Kerja D.I. Yogyakarta Agus
+> tus 2013 Back Casting"
+.     **     (BPS DIY, 2016), i.e. backcast weights.
+.     **   Jawa Timur: equal to BPS Jawa Timur, "Jumlah Angkatan Kerja Menurut 
+> Kabupaten/Kota di Jawa Timur,
+.     **     2011-2018" (2019).
+.     **   Jawa Barat: equal to "Keadaan Angkatan Kerja di Provinsi Jawa Barat 
+> Agustus 2013" (original
+.     **     weights); Kota Bandung 2013 is the mean of 2012 and 2014 (BPS flag
+> s its 2013 estimate,
+.     **     1,185,474, as based on an insufficient sample).
+.     **   Jawa Tengah: 2.4-3.5% above "Keadaan Angkatan Kerja di Jawa Tengah A
+> gustus 2013" (original
+.     **     weights) in every district, consistent with backcast weights.
+.     **   Banten and Brebes: 0.05-3.3% above the current BPS web tables, which
+>  give the original-weight
+.     **     value for 2013. DKI Jakarta: 1.1-1.5% different from "Keadaan Angk
+> atan Kerja di DKI Jakarta
+.     **     Agustus 2013" (BPS DKI, 2015).
+.     ** Because 2014-2020 use the projection-based weights, the values are kep
+> t as they are.
+.     ** ----------------------------------------------------------------------
+> ------------------
+. 
+.     sum lf
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+          lf |      1,180    616642.4      392011       8911    2789249
+
+.     des lf
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+lf              float   %9.0g                 Number of people in the Labour
+                                                Force. (including mining)
+                                                Source: BPS
+
+. 
+.         ** Compute long-run trend of labor force (including mining)
+.             sort districtID year
+
+.             xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2011 to 2020
+         Delta: 1 unit
+
+.             gen ln_lf = ln(lf)
+
+.             pfilter ln_lf, method(hp) trend(trend_ln_lf) smooth(400)
+
+.             gen trend_lf = exp(trend_ln_lf)
+
+.             order trend_lf, after(lf)
+
+. 
+.             label variable trend_ln_lf "Long-run trend of labor force ; using
+>  HP filter 400 (including mining)"
+
+.             label variable ln_lf "Log of labor force (including mining)"
+
+.             label variable trend_lf "Trend of labor force  (HP400) (including
+>  mining)"
+
+.             sum lf trend_lf ln_lf trend_ln_lf
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+          lf |      1,180    616642.4      392011       8911    2789249
+    trend_lf |      1,180    616233.8    390843.2   9641.628    2796531
+       ln_lf |      1,180    13.08598    .8149481   9.095041   14.84128
+ trend_ln_lf |      1,180    13.08598    .8142154   9.173845   14.84389
+
+.             des lf trend_lf ln_lf trend_ln_lf
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+lf              float   %9.0g                 Number of people in the Labour
+                                                Force. (including mining)
+                                                Source: BPS
+trend_lf        float   %9.0g                 Trend of labor force (HP400)
+                                                (including mining)
+ln_lf           float   %9.0g                 Log of labor force (including
+                                                mining)
+trend_ln_lf     float   %10.0g                Long-run trend of labor force ;
+                                                using HP filter 400 (including
+                                                mining)
+
+.             *  tsline lf trend_lf if id == 1
+. 
+. 
+.         ** Compute annual growth rate of the labor force 
+.             sort districtID year
+
+.             xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2011 to 2020
+         Delta: 1 unit
+
+.             bysort districtID (year): gen lfG = (lf - lf[_n-1]) / lf[_n-1]
+(118 missing values generated)
+
+.             label variable lfG  "Annual growth rate of the labor force (0<lfG
+> <1) (including mining)"
+
+.             sum lf lfG if year != 2011  //  QUESTION: --> Can the labor force
+>  reduce in 85% in one year????? Probably yes because the labor force contains
+>  only the people who are currenly looking for a job
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+          lf |      1,062    620209.2    394836.3       8911    2789249
+         lfG |      1,062    .0150138    .0453844  -.4445581   .2371158
+
+.             des lf lfG
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+lf              float   %9.0g                 Number of people in the Labour
+                                                Force. (including mining)
+                                                Source: BPS
+lfG             float   %9.0g                 Annual growth rate of the labor
+                                                force (0<lfG<1) (including
+                                                mining)
+
+.             *  tsline lfG if id == 1
+. 
+.         ** Compute annual growth rate of the trend labor force  
+.             sort districtID year
+
+.             xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2011 to 2020
+         Delta: 1 unit
+
+.             bysort districtID (year): gen trend_lfG = (trend_lf - trend_lf[_n
+> -1]) / trend_lf[_n-1]
+(118 missing values generated)
+
+.             label variable trend_lfG  "Annual growth rate of the trend labor 
+> force (including mining) (0<lfG<1)"
+
+.             drop if year == 2011
+(118 observations deleted)
+
+.             sum trend_lfG lfG  
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+   trend_lfG |      1,062     .012771    .0099985  -.0206353    .049191
+         lfG |      1,062    .0150138    .0453844  -.4445581   .2371158
+
+.             des trend_lfG lfG
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+trend_lfG       float   %9.0g                 Annual growth rate of the trend
+                                                labor force (including mining)
+                                                (0<lfG<1)
+lfG             float   %9.0g                 Annual growth rate of the labor
+                                                force (0<lfG<1) (including
+                                                mining)
+
+.             *  tsline trend_lfG lfG if id == 1
+.         
+.         ** For the Solow model: Compute adjusted (1+) log of labor force grow
+> th rates
+.             gen ln_ngr = ln(1+lfG)
+
+.             gen ln_trend_ngr  = ln(1+trend_lfG)
+
+.             sum ln_trend_ngr ln_ngr
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+ln_trend_ngr |      1,062    .0126416     .009854  -.0208512   .0480194
+      ln_ngr |      1,062    .0138535     .046542  -.5879912   .2127827
+
+.             
+.             label variable ln_ngr  "Log of adjusted of labor force growth"
+
+.             label variable ln_trend_ngr "Log of adjusted trend of labor force
+>  growth"
+
+. 
+. 
+.     ** Compute GDP2 per worker and its trend
+.     gen GDP2pw = GDP2/lf
+
+.     gen trend_GDP2pw  = trend_GDP2/trend_lf
+
+.     
+.     gen ln_GDP2pw = ln(GDP2pw)
+
+.     gen ln_trend_GDP2pw = ln(trend_GDP2pw)
+
+.     gen ln_GDP2pw10000 = ln(10000*GDP2pw)  // To avoid negative values, we mu
+> ltiply by 10,0000
+
+.     gen ln_trend_GDP2pw10000 = ln(10000*trend_GDP2pw)  // To avoid negative v
+> alues, we multiply by 10,0000
+
+. 
+.     sum GDP2 trend_GDP2 lf trend_lf GDP2pw trend_GDP2pw ln_GDP2pw ln_GDP2pw10
+> 000 ln_trend_GDP2pw  ln_trend_GDP2pw10000
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+  trend_GDP2 |      1,062    47127.97    72181.21   2266.443   468083.6
+          lf |      1,062    620209.2    394836.3       8911    2789249
+    trend_lf |      1,062    620416.5    394745.7   9641.628    2796531
+      GDP2pw |      1,062    .0759365    .1033705   .0172084   .9773545
+-------------+---------------------------------------------------------
+trend_GDP2pw |      1,062    .0758603    .1033208   .0180176   1.055518
+   ln_GDP2pw |      1,062    -2.95102    .7326123  -4.062358  -.0229058
+ln_GDP~10000 |      1,062     6.25932    .7326123   5.147983   9.187434
+ln_trend_G~w |      1,062   -2.951321    .7310845  -4.016406   .0540313
+ln_tre~10000 |      1,062     6.25902    .7310845   5.193934   9.264372
+
+. 
+.     label variable GDP2pw "GDP2 per worker (including mining)"
+
+.     label variable trend_GDP2pw "Trend GDP2 per worker (including mining)"
+
+.     label variable ln_GDP2pw "Log GDP2 per worker (including mining)"
+
+.     label variable ln_trend_GDP2pw "Log trend GDP2 per worker (including mini
+> ng)"
+
+. 
+.     ** Compute NTL per worker and its trend
+.     gen NTLpw = NTL/lf
+(118 missing values generated)
+
+.     gen trend_NTLpw  = trend_NTL/trend_lf
+(118 missing values generated)
+
+. 
+.     gen ln_NTLpw = ln(NTLpw)
+(118 missing values generated)
+
+.     gen ln_trend_NTLpw = ln(trend_NTLpw)
+(118 missing values generated)
+
+.     gen ln_NTLpw10000 = ln(10000*NTLpw) // To avoid negative values, we multi
+> ply by 10,0000
+(118 missing values generated)
+
+.     gen ln_trend_NTLpw10000 = ln(10000*trend_NTLpw) // To avoid negative valu
+> es, we multiply by 10,0000
+(118 missing values generated)
+
+. 
+.     sum NTL trend_NTL lf trend_lf NTLpw trend_NTLpw ln_NTLpw10000 ln_NTLpw ln
+> _trend_NTLpw ln_trend_NTLpw10000
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         NTL |        944    8140.853    8208.355   39.69225   51044.11
+   trend_NTL |        944    8110.191     8144.36   46.86954   49749.01
+          lf |      1,062    620209.2    394836.3       8911    2789249
+    trend_lf |      1,062    620416.5    394745.7   9641.628    2796531
+       NTLpw |        944    .0124404    .0075386   .0021976   .0672805
+-------------+---------------------------------------------------------
+ trend_NTLpw |        944    .0123712    .0073593   .0020788   .0625103
+ln_NTL~10000 |        944    4.665582    .5718125    3.08994   6.511456
+    ln_NTLpw |        944   -4.544758    .5718125    -6.1204  -2.698884
+ln_trend_N~w |        944   -4.545862    .5638688  -6.175952  -2.772425
+ln_trend_N~0 |        944    4.664478    .5638688   3.034388   6.437916
+
+. 
+.     label variable NTLpw "NTL per worker"
+
+.     label variable trend_NTLpw "Trend NTL per worker"
+
+.     label variable ln_NTLpw "Log NTL per worker"
+
+.     label variable ln_trend_NTLpw "Log trend NTL per worker"
+
+. 
+.     ** Merge with spatial lag (Queen structure of a Thiessen Polygon) of ln_N
+> TLpw10000
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_Wln_NTLpw10000_us
+> ingTPqueen.dta"
+(variable districtID was int, now long to accommodate using data's values)
+(variable year was int, now long to accommodate using data's values)
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     label variable Wln_NTLpw10000 "Spatial lag (TPqueen) of ln_NTLpw10000"
+
+.     sum Wln_NTLpw10000 ln_NTLpw10000
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+Wln_NT~10000 |      1,062    4.398086    .4871397   2.900641   5.688649
+ln_NTL~10000 |        944    4.665582    .5718125    3.08994   6.511456
+
+.     des Wln_NTLpw10000 ln_NTLpw10000
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+Wln_NTLpw10000  double  %10.0g                Spatial lag (TPqueen) of
+                                                ln_NTLpw10000
+ln_NTLpw10000   float   %9.0g                 
+
+. 
+. 
+.     ** Merge with population data
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_pop118.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                           118
+        from master                         0  (_merge==1)
+        from using                        118  (_merge==2)
+
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     label variable pop "Number of people. Source: BPS, based on the census in
+>  2015 and projectected for the other years"
+note: label truncated to 80 characters
+
+.     sum pop
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         pop |      1,180     1231596    852792.7      21880    6088303
+
+.     des pop
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+pop             double  %10.0g                Number of people. Source: BPS,
+                                                based on the census in 2015 and
+                                                projectected for
+
+. 
+.         ** Compute annual growth rate of the population
+.         sort districtID year
+
+.         xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2011 to 2020
+         Delta: 1 unit
+
+.         bysort districtID (year): gen popG = (pop - pop[_n-1]) / pop[_n-1]
+(118 missing values generated)
+
+.         label variable popG  "Annual growth rate of the population (0<popG<1)
+> "
+
+.         drop if year == 2011
+(118 observations deleted)
+
+.         sum pop popG
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         pop |      1,062     1238222    860541.7      22410    6088303
+        popG |      1,062    .0086403    .0069316  -.0023001   .0415719
+
+.         des pop popG
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+pop             double  %10.0g                Number of people. Source: BPS,
+                                                based on the census in 2015 and
+                                                projectected for
+popG            float   %9.0g                 Annual growth rate of the
+                                                population (0<popG<1)
+
+. 
+. 
+. 
+.     ** Merge with terciary education data
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_tert.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                           118
+        from master                         0  (_merge==1)
+        from using                        118  (_merge==2)
+
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+. 
+.     ** CORRECTION OF THE 2016 IMPUTATION (2026-12-04) -----------------------
+> -------------------
+.     ** As for the labour force: 2016 is imputed as the mean of 2015 and 2017 
+> for 113 districts, but
+.     ** not for the same five districts: Kepulauan Seribu (3101), Bangkalan (3
+> 526), Sampang (3527),
+.     ** Pamekasan (3528) and Sumenep (3529). Apply the same rule to these five
+> .
+.     sort districtID year
+
+.     by districtID (year): assert year[_n-1] == 2015 & year[_n+1] == 2017 if y
+> ear == 2016
+
+.     by districtID (year): replace tert = (tert[_n-1] + tert[_n+1]) / 2 if yea
+> r == 2016 & inlist(districtID, 3101, 3526, 3527, 3528, 3529)
+(5 real changes made)
+
+.     by districtID (year): assert abs(tert / ((tert[_n-1] + tert[_n+1]) / 2) -
+>  1) < 1e-5 if year == 2016
+
+.     ** ----------------------------------------------------------------------
+> ------------------
+.     drop if year == 2011    
+(118 observations deleted)
+
+.     label variable tert "Share of Tertiary Educated Labour Force. Source: BPS
+> "
+
+.     sum tert
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        tert |      1,062    .0868826    .0571444   .0020902   .3142193
+
+.     des tert
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+tert            float   %9.0g                 Share of Tertiary Educated Labour
+                                                Force. Source: BPS
+
+. 
+.         ** Compute long-run trend of tertiary education share 
+.             sort districtID year
+
+.             xtset districtID year
+
+Panel variable: districtID (strongly balanced)
+ Time variable: year, 2012 to 2020
+         Delta: 1 unit
+
+.             gen ln_tert = ln(tert)
+
+.             pfilter ln_tert, method(hp) trend(trend_ln_tert) smooth(400)
+
+.             gen trend_tert = exp(trend_ln_tert)
+
+.             order trend_tert, after(tert)
+
+. 
+.             label variable trend_ln_tert "Long-run trend of tertiary educatio
+> n share; using HP filter 400"
+
+.             label variable ln_tert "Log of tertiary education share"
+
+.             label variable trend_tert "Trend of tertiary education share (HP4
+> 00)"
+
+.             sum tert trend_tert ln_tert trend_ln_tert
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        tert |      1,062    .0868826    .0571444   .0020902   .3142193
+  trend_tert |      1,062    .0860018    .0560373   .0137349   .2826079
+     ln_tert |      1,062   -2.637596    .6238037  -6.170503  -1.157664
+trend_ln_t~t |      1,062   -2.637596    .5953368  -4.287817  -1.263695
+
+.             des tert trend_tert ln_tert trend_ln_tert
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+tert            float   %9.0g                 Share of Tertiary Educated Labour
+                                                Force. Source: BPS
+trend_tert      float   %9.0g                 Trend of tertiary education share
+                                                (HP400)
+ln_tert         float   %9.0g                 Log of tertiary education share
+trend_ln_tert   float   %10.0g                Long-run trend of tertiary
+                                                education share; using HP
+                                                filter 400
+
+.             *  tsline tert trend_tert if id == 1
+. 
+.     ** Merge with district area
+.     drop area
+
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_area_district.dta
+> "
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     drop if year == 2011
+(0 observations deleted)
+
+.     label variable area_district "Area of district in KM2"
+
+.     des area_district
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+area_district   double  %10.0g              * Area of district in KM2
+
+.     sum area_district
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+area_distr~t |      1,062    1088.405    986.2395      10.18     5782.4
+
+. 
+.     ** Merge with province area
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_area_prov.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     drop if year == 2011
+(0 observations deleted)
+
+.     drop district_name
+
+.     label variable area_prov "Area of province in KM2"
+
+.     des area_prov
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+area_prov       long    %10.0g              * Area of province in KM2
+
+.     sum area_prov
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+   area_prov |      1,062    33740.97    14113.66        662      47800
+
+. 
+.     ** Merge with district number
+.     sort districtID year
+
+.     merge 1:1 districtID year using "../data/dta_files/java_district_number.d
+> ta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     drop if year == 2011
+(0 observations deleted)
+
+.     drop district_name
+
+.     label variable ndist "Number of districts in each province"
+
+.     des ndist
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+ndist           byte    %10.0g                Number of districts in each
+                                                province
+
+.     sum ndist
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+       ndist |      1,062    29.40678    10.94973          5         38
+
+.         
+.         ** Merge with Provincial GDP per worker
+.     sort districtID year
+
+.     merge m:1 province year using "../data/dta_files/java_gdppwprov.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             6
+        from master                         0  (_merge==1)
+        from using                          6  (_merge==2)
+
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     drop if year == 2011
+(6 observations deleted)
+
+.     label variable GDP2provpw                   "Provincial GDP2 per worker (
+> including mining)"
+
+.         label variable GDP2provpw10000          "Provincial GDP2 per worker (
+> including mining; times 10k)"
+
+.         label variable ln_GDP2provpw            "Log Provincial GDP2 per work
+> er (including mining)"
+
+.         label variable ln_GDP2provpw10000       "Log Provincial GDP2 per work
+> er (including mining; times 10k)"
+
+.     des GDP2provpw GDP2provpw10000 ln_GDP2provpw ln_GDP2provpw10000
+
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+GDP2provpw      float   %9.0g                 Provincial GDP2 per worker
+                                                (including mining)
+GDP2provpw10000 float   %9.0g                 Provincial GDP2 per worker
+                                                (including mining; times 10k)
+ln_GDP2provpw   float   %9.0g                 Log Provincial GDP2 per worker
+                                                (including mining)
+ln_GDP2pr~10000 float   %9.0g                 Log Provincial GDP2 per worker
+                                                (including mining; times 10k)
+
+.     sum GDP2provpw GDP2provpw10000 ln_GDP2provpw ln_GDP2provpw10000
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+  GDP2provpw |      1,062    .0927958    .0815666    .039719   .5462012
+GDP2pr~10000 |      1,062    927.9585    815.6657   397.1902   5462.012
+ln_GDP2pro~w |      1,062   -2.530368    .4521681  -3.225925  -.6047678
+ln_GDP2pro~0 |      1,062    6.679973    .4521681   5.984416   8.605573
+
+. 
+.     order district, after(districtID)
+
+.     sort districtID year
+
+.     order province, after(district)
+
+. 
+.     ** Merge with POLY_ID ---> OK
+.     sort districtID year
+
+.     merge m:1 districtID using "../data/dta_files/java118_POLY_ID.dta"
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                             1,062  (_merge==3)
+    -----------------------------------------
+
+.     drop _merge
+
+.     order POLY_ID, after(districtID)
+
+. 
+. 
+.     ** Add labels to variables
+. label variable district "District name"
+
+. label variable ln_GDP2pw10000 "Log (GDP (including mining) per worker * 10,00
+> 0)"
+
+. label variable ln_trend_GDP2pw10000 "Log  trend (GDP (including mining) per w
+> orker * 10,000)"
+
+. label variable ln_NTLpw10000 "Log (NTL per worker * 10,000)"
+
+. label variable ln_trend_NTLpw10000 "Log  trend (NTL per worker * 10,000)"    
+
+. 
+. 
+.     ** X. Save dataset
+.     describe 
+
+Contains data from ../data/dta_files/java_OLD.dta
+ Observations:         1,062                  
+    Variables:            72                  17 Mar 2022 01:22
+-------------------------------------------------------------------------------
+Variable      Storage   Display    Value
+    name         type    format    label      Variable label
+-------------------------------------------------------------------------------
+id              float   %9.0g                 group(districtID)
+districtID      long    %8.0g                 BPS Code
+POLY_ID         int     %20.0f                POLY_ID
+district        str26   %26s                  District name
+province        str12   %12s                  Province name
+year            long    %8.0g                 Year
+lfnog           float   %12.0g              * Number of labour force (excluding
+                                                the mining sector)
+n               float   %9.0g               * Growth of labour force (including
+                                                the mining sector)
+ngr             float   %9.0g               * Adjusted growth of labour force
+                                                (including the mining sector)
+ynog            float   %9.0g               * Constant total GDP (excluding the
+                                                mining sector) base 2010
+ypw             float   %9.0g               * GDP per worker (including the
+                                                mining sector)
+ynogpw          float   %9.0g               * GDP per worker (excluding the
+                                                mining sector)
+GDP             float   %9.0g                 Real total GDP (exluding mining
+                                                sector)
+trend_GDP       float   %9.0g                 Trend of GDP (HP400) (excluding
+                                                mining)
+ln_GDP          float   %9.0g                 Log of GDP (excluding mining)
+trend_ln_GDP    float   %10.0g                Long-run trend of log GDP; using
+                                                HP filter 400 (excluding
+                                                mining)
+NTL             float   %9.0g                 Sum of lights, VIIRS VNL V2.1
+                                                average_masked (nW/cm2/sr),
+                                                2013-2020
+trend_NTL       float   %9.0g                 Trend of NTL (HP400)
+NTL_med         float   %9.0g                 Sum of lights, VIIRS VNL V2.1
+                                                median_masked (nW/cm2/sr),
+                                                2013-2020
+NTL_old         float   %9.0g                 Sum of lights, earlier extraction
+                                                (20220317_java118-viirs.csv),
+                                                2012-2020
+area_km2        float   %9.0g                 Area of the district polygon
+                                                (km2, EPSG:23830; Ciamis with
+                                                Pangandaran)
+ln_NTL          float   %9.0g                 Natural log of sum of lights
+trend_ln_NTL    float   %10.0g                Long-run trend of log NTL; using
+                                                HP filter 400
+GDP2            float   %9.0g                 Total real GDP (including mining)
+trend_GDP2      float   %9.0g                 Trend of GDP2 (HP400) (including
+                                                mining)
+ln_GDP2         float   %9.0g                 Log of GDP2 (including mining)
+trend_ln_GDP2   float   %10.0g                Long-run trend of log GDP2; using
+                                                HP filter 400 (including
+                                                mining)
+inv             float   %9.0g                 Real GFCF (bil. Rp). Source: BPS
+invSh           float   %9.0g                 Investment share (0 < invSh < 1),
+                                                (including mining)
+trend_invSh     float   %9.0g                 Trend of investment share (HP400)
+                                                (including mining)
+ln_invSh        float   %9.0g                 Log of investment share
+                                                (including mining)
+ln_trend_invSh  float   %9.0g                 Log of trend investment share
+                                                (including mining)
+trend_ln_invSh  float   %10.0g                Long-run trend of investment
+                                                share; using HP filter 400
+                                                (including mining)
+lf              float   %9.0g                 Number of people in the Labour
+                                                Force. (including mining)
+                                                Source: BPS
+trend_lf        float   %9.0g                 Trend of labor force (HP400)
+                                                (including mining)
+ln_lf           float   %9.0g                 Log of labor force (including
+                                                mining)
+trend_ln_lf     float   %10.0g                Long-run trend of labor force ;
+                                                using HP filter 400 (including
+                                                mining)
+lfG             float   %9.0g                 Annual growth rate of the labor
+                                                force (0<lfG<1) (including
+                                                mining)
+trend_lfG       float   %9.0g                 Annual growth rate of the trend
+                                                labor force (including mining)
+                                                (0<lfG<1)
+ln_ngr          float   %9.0g                 Log of adjusted of labor force
+                                                growth
+ln_trend_ngr    float   %9.0g                 Log of adjusted trend of labor
+                                                force growth
+GDP2pw          float   %9.0g                 GDP2 per worker (including
+                                                mining)
+trend_GDP2pw    float   %9.0g                 Trend GDP2 per worker (including
+                                                mining)
+ln_GDP2pw       float   %9.0g                 Log GDP2 per worker (including
+                                                mining)
+ln_trend_GDP2pw float   %9.0g                 Log trend GDP2 per worker
+                                                (including mining)
+ln_GDP2pw10000  float   %9.0g                 Log (GDP (including mining) per
+                                                worker * 10,000)
+ln_trend_GDP2~0 float   %9.0g                 Log trend (GDP (including mining)
+                                                per worker * 10,000)
+NTLpw           float   %9.0g                 NTL per worker
+trend_NTLpw     float   %9.0g                 Trend NTL per worker
+ln_NTLpw        float   %9.0g                 Log NTL per worker
+ln_trend_NTLpw  float   %9.0g                 Log trend NTL per worker
+ln_NTLpw10000   float   %9.0g                 Log (NTL per worker * 10,000)
+ln_trend_NTLp~0 float   %9.0g                 Log trend (NTL per worker *
+                                                10,000)
+Wln_NTLpw10000  double  %10.0g                Spatial lag (TPqueen) of
+                                                ln_NTLpw10000
+pop             double  %10.0g                Number of people. Source: BPS,
+                                                based on the census in 2015 and
+                                                projectected for
+popG            float   %9.0g                 Annual growth rate of the
+                                                population (0<popG<1)
+tert            float   %9.0g                 Share of Tertiary Educated Labour
+                                                Force. Source: BPS
+trend_tert      float   %9.0g                 Trend of tertiary education share
+                                                (HP400)
+ln_tert         float   %9.0g                 Log of tertiary education share
+trend_ln_tert   float   %10.0g                Long-run trend of tertiary
+                                                education share; using HP
+                                                filter 400
+area_district   double  %10.0g              * Area of district in KM2
+area_prov       long    %10.0g              * Area of province in KM2
+ndist           byte    %10.0g                Number of districts in each
+                                                province
+GDP2provpw      float   %9.0g                 Provincial GDP2 per worker
+                                                (including mining)
+GDP2provpw10000 float   %9.0g                 Provincial GDP2 per worker
+                                                (including mining; times 10k)
+ln_GDP2provpw   float   %9.0g                 Log Provincial GDP2 per worker
+                                                (including mining)
+ln_GDP2pr~10000 float   %9.0g                 Log Provincial GDP2 per worker
+                                                (including mining; times 10k)
+island          str10   %10s                  island
+COORD_X         double  %24.15f               COORD_X
+COORD_Y         double  %24.15f               COORD_Y
+provinceID      float   %9.0g                 group(province)
+islandID        float   %9.0g                 group(island)
+                                            * indicated variables have notes
+-------------------------------------------------------------------------------
+Sorted by: 
+     Note: Dataset has changed since last saved.
+
+.     sum 
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+          id |      1,062        59.5    34.07849          1        118
+  districtID |      1,062    3386.958    143.6127       3101       3674
+     POLY_ID |      1,062        59.5    34.07849          1        118
+    district |          0
+    province |          0
+-------------+---------------------------------------------------------
+        year |      1,062        2016    2.583205       2012       2020
+       lfnog |      1,062    612591.3      389731       8823    2764951
+           n |      1,062      .01439    .0705611  -.8583749   .5606953
+         ngr |      1,062      .06439    .0705611  -.8083749   .6106953
+        ynog |      1,062    46081.05    72211.93   743.9802   452820.4
+-------------+---------------------------------------------------------
+         ypw |      1,062    .0760417    .1031559   .0143183   .9773545
+      ynogpw |      1,062    .0726939    .1005983   .0028959   1.021999
+         GDP |      1,062    46081.05    72211.93   743.9802   452820.4
+   trend_GDP |      1,062    46060.38    72197.68   743.8542   468083.6
+      ln_GDP |      1,062    10.08996    1.054851   6.612014   13.02325
+-------------+---------------------------------------------------------
+trend_ln_GDP |      1,062    10.08996    1.052745   6.611845    13.0564
+         NTL |        944    8140.853    8208.355   39.69225   51044.11
+   trend_NTL |        944    8110.191     8144.36   46.86954   49749.01
+     NTL_med |        944    7940.785     8041.61   40.64247   49841.23
+     NTL_old |      1,062    6515.079    7030.391   19.92233   49588.24
+-------------+---------------------------------------------------------
+    area_km2 |      1,062    1212.665    1011.272   10.67389   4355.263
+      ln_NTL |        944    8.552672    1.022247   3.681156   10.84045
+trend_ln_NTL |        944    8.552672    1.018073   3.847368   10.81475
+        GDP2 |      1,062    47138.16    72200.38     2250.8   452820.4
+  trend_GDP2 |      1,062    47127.97    72181.21   2266.443   468083.6
+-------------+---------------------------------------------------------
+     ln_GDP2 |      1,062    10.14093    1.016767   7.719041   13.02325
+trend_ln_G~2 |      1,062    10.14093    1.016518   7.725967    13.0564
+         inv |      1,062    15236.69    29630.84   193.9664     207710
+       invSh |      1,062    .2748735    .1068389   .0221878   .6885605
+ trend_invSh |      1,062    .2741487    .1059607   .0438554   .6961346
+-------------+---------------------------------------------------------
+    ln_invSh |      1,062   -1.373129    .4310259  -3.808215  -.3731521
+ln_trend_i~h |      1,062   -1.373129    .4193761  -3.126858  -.3622123
+trend_ln_i~h |      1,062   -1.373129    .4193761  -3.126858  -.3622123
+          lf |      1,062    620209.2    394836.3       8911    2789249
+    trend_lf |      1,062    620416.5    394745.7   9641.628    2796531
+-------------+---------------------------------------------------------
+       ln_lf |      1,062    13.09195    .8147324   9.095041   14.84128
+ trend_ln_lf |      1,062    13.09225    .8147372   9.173845   14.84389
+         lfG |      1,062    .0150138    .0453844  -.4445581   .2371158
+   trend_lfG |      1,062     .012771    .0099985  -.0206353    .049191
+      ln_ngr |      1,062    .0138535     .046542  -.5879912   .2127827
+-------------+---------------------------------------------------------
+ln_trend_ngr |      1,062    .0126416     .009854  -.0208512   .0480194
+      GDP2pw |      1,062    .0759365    .1033705   .0172084   .9773545
+trend_GDP2pw |      1,062    .0758603    .1033208   .0180176   1.055518
+   ln_GDP2pw |      1,062    -2.95102    .7326123  -4.062358  -.0229058
+ln_trend_G~w |      1,062   -2.951321    .7310845  -4.016406   .0540313
+-------------+---------------------------------------------------------
+ln_GDP2pw1~0 |      1,062     6.25932    .7326123   5.147983   9.187434
+ln_trend_G~0 |      1,062     6.25902    .7310845   5.193934   9.264372
+       NTLpw |        944    .0124404    .0075386   .0021976   .0672805
+ trend_NTLpw |        944    .0123712    .0073593   .0020788   .0625103
+    ln_NTLpw |        944   -4.544758    .5718125    -6.1204  -2.698884
+-------------+---------------------------------------------------------
+ln_trend_N~w |        944   -4.545862    .5638688  -6.175952  -2.772425
+ln_NTL~10000 |        944    4.665582    .5718125    3.08994   6.511456
+ln_trend_N~0 |        944    4.664478    .5638688   3.034388   6.437916
+Wln_NT~10000 |      1,062    4.398086    .4871397   2.900641   5.688649
+         pop |      1,062     1238222    860541.7      22410    6088303
+-------------+---------------------------------------------------------
+        popG |      1,062    .0086403    .0069316  -.0023001   .0415719
+        tert |      1,062    .0868826    .0571444   .0020902   .3142193
+  trend_tert |      1,062    .0860018    .0560373   .0137349   .2826079
+     ln_tert |      1,062   -2.637596    .6238037  -6.170503  -1.157664
+trend_ln_t~t |      1,062   -2.637596    .5953368  -4.287817  -1.263695
+-------------+---------------------------------------------------------
+area_distr~t |      1,062    1088.405    986.2395      10.18     5782.4
+   area_prov |      1,062    33740.97    14113.66        662      47800
+       ndist |      1,062    29.40678    10.94973          5         38
+  GDP2provpw |      1,062    .0927958    .0815666    .039719   .5462012
+GDP2pr~10000 |      1,062    927.9585    815.6657   397.1902   5462.012
+-------------+---------------------------------------------------------
+ln_GDP2pro~w |      1,062   -2.530368    .4521681  -3.225925  -.6047678
+ln_GDP2pro~0 |      1,062    6.679973    .4521681   5.984416   8.605573
+      island |          0
+     COORD_X |      1,062    109.9693    2.291813    105.743   114.4029
+     COORD_Y |      1,062   -7.191922    .5943169  -8.364665  -5.696599
+-------------+---------------------------------------------------------
+  provinceID |      1,062    3.186441    1.359535          1          6
+    islandID |      1,062           1           0          1          1
+
+.     save "../data/java118_NEW.dta", replace
+file ../data/java118_NEW.dta saved
+
+.     *export delimited "../data/java188_NEW.csv", replace
+. 
+.     ** Reshape to wide
+.     *reshape wide sat-tert, i(districtID district province area) j(year)
+. 
+. 
+.     ** 99. Close log file
+.     log close
+      name:  <unnamed>
+       log:  <root>/code10-transform
+> -data/merge_datasets.txt
+  log type:  text
+ closed on:   6 Dec 2026, 11:36:13
+-------------------------------------------------------------------------------

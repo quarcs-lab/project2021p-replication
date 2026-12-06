@@ -1,0 +1,35 @@
+\centering
+\begin{threeparttable}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l *{5}{S[table-format=-1.3, table-space-text-post=\sym{***}]} S[table-format=3.0]}
+\toprule
+ & \multicolumn{3}{c}{\(\beta\) on initial log GDP per worker} & \multicolumn{2}{c}{Control} & \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+ & {GDP} & {Light} & {Dark} & {Light} & {Dark} & {\(N\)} \\
+\midrule
+(0) Baseline & -0.002 & -0.023\sym{***} & 0.021\sym{***} & {--} & {--} & 118 \\
+ & (0.003) & (0.004) & (0.004) & {} & {} & {} \\
+\addlinespace
+(1) + Labour density & -0.005 & -0.011\sym{**} & 0.006 & -0.013\sym{***} & 0.016\sym{***} & 118 \\
+ & (0.003) & (0.005) & (0.005) & (0.004) & (0.004) & {} \\
+(2) + Lit density & -0.004 & -0.003 & -0.001 & -0.014\sym{***} & 0.015\sym{***} & 118 \\
+ & (0.004) & (0.004) & (0.005) & (0.002) & (0.003) & {} \\
+(3) + Lit density (IV) & -0.004 & -0.004 & 0.000 & -0.013\sym{***} & 0.014\sym{***} & 118 \\
+ & (0.004) & (0.004) & (0.005) & (0.002) & (0.003) & {} \\
+(4) + City dummy & -0.004 & -0.013\sym{***} & 0.009\sym{*} & -0.028\sym{***} & 0.034\sym{***} & 118 \\
+ & (0.003) & (0.005) & (0.005) & (0.007) & (0.007) & {} \\
+\addlinespace
+(5) Regencies only & -0.013\sym{***} & -0.022\sym{***} & 0.009 & {--} & {--} & 84 \\
+ & (0.003) & (0.008) & (0.008) & {} & {} & {} \\
+(6) Cities only & 0.007 & -0.001 & 0.008\sym{**} & {--} & {--} & 34 \\
+ & (0.004) & (0.003) & (0.004) & {} & {} & {} \\
+\addlinespace
+(7) Metropolitan areas merged & -0.006\sym{***} & -0.023\sym{***} & 0.017\sym{***} & {--} & {--} & 89 \\
+ & (0.002) & (0.004) & (0.004) & {} & {} & {} \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item \textit{Note}: The table reports regressions of the average annual growth over 2013--2020 of log GDP per worker (GDP), light GDP and dark GDP on log GDP per worker in 2013. In rows 0--6, light GDP \(= b \times\) log NTL per worker, with \(b = 0.792\). The Control columns report the coefficient of the control in the light and dark regressions. (1) Log labour force per km\(^2\) in 2013. (2) Log NTL per km\(^2\) in 2013. (3) As (2), with the lit density instrumented by the labour density and the mean lit density of 2014 and 2015 (2SLS; first-stage \(F = 5,163\)). (4) A dummy for the 34 cities (kota). (5)--(6) The 84 regencies and the 34 cities, separately. (7) The 34 districts of five metropolitan areas (Jabodetabek, Bandung Raya, Kedungsepur, Gerbangkertosusila and Yogyakarta), each merged into one unit; GDP, lights and labour force are summed, and \(b = 0.682\) is re-estimated on the merged panel. Initial density accounts for 53 percent (labour) and 89 percent (lit) of the baseline \(\beta\) of light GDP. This share is \(\tau \mu_d / \beta\), where \(\tau\) is the density coefficient and \(\mu_d\) is the slope of initial density on initial log GDP per worker. Area is measured from the district polygons (Ciamis with Pangandaran). Heteroskedasticity-robust standard errors are in parentheses. \sym{***} \(p<0.01\), \sym{**} \(p<0.05\), \sym{*} \(p<0.1\).
+\end{tablenotes}
+\end{threeparttable}

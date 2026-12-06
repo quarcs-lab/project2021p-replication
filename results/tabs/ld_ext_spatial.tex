@@ -1,0 +1,42 @@
+\centering
+\begin{threeparttable}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l *{6}{S[table-format=-1.3, table-space-text-post=\sym{***}]}}
+\toprule
+ & \multicolumn{3}{c}{\(\beta\) (total effect)} & \multicolumn{3}{c}{\(\rho\)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & {GDP} & {Light} & {Dark} & {GDP} & {Light} & {Dark} \\
+\midrule
+\multicolumn{7}{l}{\textit{A. Queen, Thiessen polygons (baseline)}} \\
+(1) Unconditional & -0.001 & -0.024\sym{***} & 0.022\sym{***} & 0.334\sym{***} & 0.223\sym{*} & 0.242\sym{*} \\
+ & (0.004) & (0.008) & (0.008) & (0.125) & (0.135) & (0.133) \\
+\quad LR test, \(p\) & {} & {} & {} & {[0.054]} & {[0.252]} & {[0.200]} \\
+(2) Province FE & -0.006 & -0.036\sym{***} & 0.031\sym{***} & 0.133 & -0.083 & 0.039 \\
+ & (0.005) & (0.008) & (0.009) & (0.138) & (0.148) & (0.145) \\
+\quad LR test, \(p\) & {} & {} & {} & {[0.608]} & {[0.457]} & {[0.626]} \\
+(2) Province FE, lagged & -0.009\sym{*} & -0.040\sym{***} & 0.032\sym{***} & 0.121 & -0.030 & 0.053 \\
+ & (0.005) & (0.010) & (0.010) & (0.141) & (0.147) & (0.143) \\
+\quad LR test, \(p\) & {} & {} & {} & {[0.314]} & {[0.011]} & {[0.012]} \\
+\addlinespace
+\multicolumn{7}{l}{\textit{B. Queen, district borders}} \\
+(1) Unconditional & 0.000 & -0.031\sym{***} & 0.031\sym{***} & 0.295\sym{***} & 0.325\sym{***} & 0.289\sym{***} \\
+ & (0.004) & (0.009) & (0.008) & (0.109) & (0.107) & (0.109) \\
+\quad LR test, \(p\) & {} & {} & {} & {[0.046]} & {[0.007]} & {[0.010]} \\
+(2) Province FE & -0.002 & -0.044\sym{***} & 0.042\sym{***} & 0.155 & 0.149 & 0.152 \\
+ & (0.004) & (0.009) & (0.009) & (0.114) & (0.114) & (0.114) \\
+\quad LR test, \(p\) & {} & {} & {} & {[0.335]} & {[0.059]} & {[0.020]} \\
+\addlinespace
+\multicolumn{7}{l}{\textit{C. Six nearest neighbours}} \\
+(1) Unconditional & -0.006\sym{*} & -0.024\sym{***} & 0.016\sym{*} & 0.192 & 0.365\sym{***} & 0.405\sym{***} \\
+ & (0.003) & (0.009) & (0.009) & (0.151) & (0.132) & (0.127) \\
+\quad LR test, \(p\) & {} & {} & {} & {[0.186]} & {[0.051]} & {[0.025]} \\
+(2) Province FE & -0.008\sym{**} & -0.032\sym{***} & 0.023\sym{**} & -0.042 & 0.085 & 0.225 \\
+ & (0.004) & (0.009) & (0.010) & (0.163) & (0.156) & (0.145) \\
+\quad LR test, \(p\) & {} & {} & {} & {[0.379]} & {[0.769]} & {[0.419]} \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item \textit{Note}: The table reports spatial Durbin models of the average annual growth over 2013--2020 of log GDP per worker and of its light and dark components (\(b = 0.792\)) on log GDP per worker in 2013. The models are estimated by maximum likelihood with robust standard errors and include spatial lags of growth and of initial log GDP per worker. In the Province FE rows, the province dummies enter without spatial lags, as in Table~\ref{tab:ld_sdm}. The exception is the row \textit{lagged}, where the dummies are also spatially lagged. \(\beta\) is the total (direct + indirect) effect. The LR test is a likelihood-ratio test of the SDM against OLS with the same regressors (\(\chi^{2}\) with 2 degrees of freedom, or 7 when the province dummies are lagged). The row-standardized \(W\) is: A, queen contiguity of Thiessen polygons around the district centroids; B, queen contiguity of the district polygons (Ciamis with Pangandaran, and Kepulauan Seribu linked to its nearest district); C, the six nearest district centroids. 118 districts. \sym{***} \(p<0.01\), \sym{**} \(p<0.05\), \sym{*} \(p<0.1\).
+\end{tablenotes}
+\end{threeparttable}

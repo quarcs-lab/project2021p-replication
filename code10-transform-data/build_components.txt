@@ -1,0 +1,71 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  <root>/code10-transform
+> -data/build_components.txt
+  log type:  text
+ opened on:   6 Dec 2026, 11:36:08
+
+. 
+. import delimited "../data/rawData/20210923_dataset.csv", varnames(1) case(pre
+> serve) clear
+(17 vars, 1,180 obs)
+
+. assert _N == 1180
+
+. isid bps_code year
+
+. rename bps_code districtID
+
+. recast int districtID year
+
+. label variable districtID    "District ID"
+
+. label variable district_name "District Name"
+
+. label variable year          "Year"
+
+. 
+. gen float inv = pmtb / 1000
+
+. 
+. local labels_y    "Real GRDP Base 2010 (bil. Rp). Source: BPS"
+
+. local labels_lf   "Number of Labour Force. Source: BPS"
+
+. local labels_tert "Share of Tertiary Educated Labour Force. Source: BPS"
+
+. local labels_pmtb "Gross Fixed Capital Formation (GFCF). Source: BPS"
+
+. local labels_inv  "Real GFCF (bil. Rp). Source: BPS"
+
+. 
+. foreach v in y lf tert pmtb inv {
+  2.     preserve
+  3.     keep districtID district_name year `v'
+  4.     recast float `v', force
+  5.     label variable `v' "`labels_`v''"
+  6.     compress district_name
+  7.     if "`v'" == "inv" sort districtID year   // the committed java_inv.dta
+>  is sorted; the others keep the CSV order
+  8.     save "../data/dta_files/java_`v'.dta", replace
+  9.     restore
+ 10. }
+  (0 bytes saved)
+file ../data/dta_files/java_y.dta saved
+  (0 bytes saved)
+file ../data/dta_files/java_lf.dta saved
+  (0 bytes saved)
+file ../data/dta_files/java_tert.dta saved
+  (0 bytes saved)
+file ../data/dta_files/java_pmtb.dta saved
+  (0 bytes saved)
+file ../data/dta_files/java_inv.dta saved
+
+. 
+. log close
+      name:  <unnamed>
+       log:  <root>/code10-transform
+> -data/build_components.txt
+  log type:  text
+ closed on:   6 Dec 2026, 11:36:09
+-------------------------------------------------------------------------------

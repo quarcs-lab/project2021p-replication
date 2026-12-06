@@ -1,0 +1,111 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  <root>/code30-describe-
+> data/summary_statistics.txt
+  log type:  text
+ opened on:   6 Dec 2026, 11:36:13
+
+. 
+. use "../data/java118_NEW.dta", clear
+
+. keep if year >= 2013   // sample of the paper (the baseline lights start in 2
+> 013)
+(118 observations deleted)
+
+. assert _N == 118 * 8
+
+. 
+. * Variables in the order of the manuscript; LaTeX labels (\( \) delimiters av
+> oid Stata global-macro expansion of $); number formats
+. local vars   GDP2 GDP2pw NTL NTLpw lf invSh tert lfG
+
+. local lab1  "GDP (bil. Rp)"
+
+. local lab2  "GDP per worker (mil. Rp)"
+
+. local lab3  "NTL (nW/cm\(^2\)/sr)"
+
+. local lab4  "NTL per worker (nW/cm\(^2\)/sr)"
+
+. local lab5  "Labour force (persons)"
+
+. local lab6  "Investment share"
+
+. local lab7  "Tertiary share"
+
+. local lab8  "Labour-force growth"
+
+. * GDP per worker in million Rp (stored in billion Rp)
+. local mult2 = 1000
+
+. local fmt1  "%12.0fc"
+
+. local fmt2  "%9.1f"
+
+. local fmt3  "%12.0fc"
+
+. local fmt4  "%9.4f"
+
+. local fmt5  "%12.0fc"
+
+. local fmt6  "%9.3f"
+
+. local fmt7  "%9.3f"
+
+. local fmt8  "%9.3f"
+
+. 
+. tempname fh
+
+. file open `fh' using "../results/tabs/sum-stat.tex", write replace text
+
+. * booktabs rules; the variables differ in magnitude, so the columns are right
+> -aligned
+. file write `fh' "\centering" _n "\small" _n "\begin{tabular*}{\textwidth}{@{\
+> extracolsep{\fill}}lrrrrr}" _n "\toprule" _n
+
+. file write `fh' "Variable & Obs & Mean & SD & Min & Max \\" _n "\midrule" _n
+
+. local k = 0
+
+. foreach v of local vars {
+  2.     local ++k
+  3.     quietly summarize `v'
+  4.     local f "`fmt`k''"
+  5.     local m = 1
+  6.     if "`mult`k''" != "" local m = `mult`k''
+  7.     local row = "`lab`k'' & " + string(r(N), "%9.0fc") + " & " + string(`m
+> ' * r(mean), "`f'") + " & " + string(`m' * r(sd), "`f'") + " & " + string(`m'
+>  * r(min), "`f'") + " & " + string(`m' * r(max), "`f'")
+  8.     * typographic minus sign for negative values
+.     local row : subinstr local row "& -" "& \(-\)", all
+  9.     file write `fh' "`row' \\" _n
+ 10. }
+
+. file write `fh' "\bottomrule" _n "\end{tabular*}" _n
+
+. file close `fh'
+
+. 
+. summarize `vars'
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        GDP2 |        944    48327.34    73882.53    2373.51   452820.4
+      GDP2pw |        944    .0775844    .1062022   .0174382   .9773545
+         NTL |        944    8140.853    8208.355   39.69225   51044.11
+       NTLpw |        944    .0124404    .0075386   .0021976   .0672805
+          lf |        944    624022.3    399098.8       8911    2789249
+-------------+---------------------------------------------------------
+       invSh |        944    .2747583    .1060663   .0221878   .6815928
+        tert |        944     .089003    .0578052   .0020902   .3142193
+         lfG |        944    .0144967    .0398703  -.2150193   .1675178
+
+. 
+. log close
+      name:  <unnamed>
+       log:  <root>/code30-describe-
+> data/summary_statistics.txt
+  log type:  text
+ closed on:   6 Dec 2026, 11:36:13
+-------------------------------------------------------------------------------

@@ -1,0 +1,39 @@
+{
+  "asset": "NOAA/VIIRS/DNB/ANNUAL_V21",
+  "product": "EOG Annual VIIRS Nighttime Lights (VNL) V2.1",
+  "reference": "Elvidge, C.D., Zhizhin, M., Ghosh, T., Hsu, F.-C., Taneja, J. (2021). Annual time series of global VIIRS nighttime lights derived from monthly averages: 2012 to 2019. Remote Sensing 13(5), 922. doi:10.3390/rs13050922",
+  "bands": [
+    "average_masked",
+    "median_masked"
+  ],
+  "units": "nW/cm2/sr",
+  "years": [
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020
+  ],
+  "images_available": [
+    "20130101",
+    "20140101",
+    "20150101",
+    "20160101",
+    "20170101",
+    "20180101",
+    "20190101",
+    "20200101",
+    "20210101"
+  ],
+  "scale_m": 463.83121534928955,
+  "crs": "EPSG:4326",
+  "reducers": "sum, mean (area-weighted), max, count (weighted pixel count)",
+  "polygons": "data/shapefile/java118.shp; Ciamis (3207) = union with Pangandaran (3218) from data/java_119.gpkg",
+  "area_km2": "polygon area in EPSG:23830",
+  "extracted": "2026-12-04",
+  "earthengine_api": "1.7.55",
+  "script": "code10-transform-data/extract_viirs_gee.py"
+}

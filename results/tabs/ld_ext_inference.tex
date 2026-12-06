@@ -1,0 +1,19 @@
+\centering
+\begin{threeparttable}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l S[table-format=-1.4, group-digits=integer] *{5}{S[table-format=1.4, group-digits=integer]} c}
+\toprule
+ & & & \multicolumn{3}{c}{Conley} & \multicolumn{2}{c}{Two-step bootstrap} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+ & {\(\beta\)} & {HC1} & {50 km} & {100 km} & {200 km} & {SE} & {95\% CI} \\
+\midrule
+GDP & -0.0024 & 0.0028 & 0.0033 & 0.0028 & 0.0025 & 0.0028 & [\(-\)0.0079, 0.0031] \\
+Light GDP & -0.0230 & 0.0039 & 0.0038 & 0.0045 & 0.0051 & 0.0045 & [\(-\)0.0331, \(-\)0.0148] \\
+Dark GDP & 0.0206 & 0.0042 & 0.0043 & 0.0043 & 0.0041 & 0.0056 & [0.0094, 0.0316] \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item \textit{Note}: The table reports the convergence coefficient \(\beta\) on log GDP per worker in 2013 for the average annual growth over 2013--2020 of log GDP per worker and of its light and dark components (\(b = 0.792\)). It shows five standard errors. The first is heteroskedasticity-robust (HC1). The next three are Conley spatial HAC standard errors with a Bartlett kernel and cut-offs of 50, 100 and 200 km between district centroids. The last comes from a two-step bootstrap (499 draws of districts with replacement) that re-estimates \(b\) in each draw, and the final column gives its percentile 95 percent confidence interval. With six provinces, clustering by province is not feasible. 118 districts.
+\end{tablenotes}
+\end{threeparttable}
